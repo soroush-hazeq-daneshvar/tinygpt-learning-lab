@@ -325,7 +325,7 @@ GitHub repository names cannot contain spaces, so use the slug for the repositor
 ### Prepare the repository
 
 1. Review what you plan to publish. Do not include private corpus data, credentials, personal information, or checkpoint files unless you intentionally want them public.
-2. Add a `LICENSE` file if you want to grant others permission to reuse the project. No license is currently included; without one, normal copyright restrictions apply.
+2. This repository includes a [`LICENSE`](../LICENSE) file with the MIT License for its software and documentation. Keep it in the repository when publishing. This license does not automatically cover datasets, model checkpoints, or other third-party materials; check their terms and permissions separately.
 3. Optionally add a `.gitignore`:
 
 ```gitignore
