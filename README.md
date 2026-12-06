@@ -113,4 +113,9 @@ Recommended order: **00 → 15**. Session 00 introduces the training loop and te
 **Project name:** TinyGPT Learning Lab  
 **Suggested GitHub repository name:** `tinygpt-learning-lab`
 
-No license file is included yet. Add a license before making the repository public if you want to grant others permission to reuse it. See the [GitHub publishing guide](docs/USER_GUIDE.md#publishing-this-project-to-github).
+This project is released under the [MIT License](LICENSE). You may use, copy,
+modify, and distribute the project in accordance with its terms. The license
+applies to this repository's software and documentation; datasets, model
+checkpoints, and other third-party materials may have separate terms. Check
+their sources and permissions before reusing or redistributing them. See the
+[GitHub publishing guide](docs/USER_GUIDE.md#publishing-this-project-to-github).
