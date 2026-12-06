@@ -62,10 +62,6 @@ def code(text: str) -> dict:
 
 
 def build_notebook(folder: str, title: str, goal: str) -> dict:
-    session_dir = SESSIONS / folder
-    readme = session_dir / "README.md"
-    readme_exists = readme.is_file()
-
     cells = [
         markdown(
             f"# Session {folder[:2]} — {title}\n\n"

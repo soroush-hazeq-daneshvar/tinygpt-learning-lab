@@ -57,8 +57,8 @@ def mean_token_entropy(model: MiniGPT, idx: torch.Tensor) -> float:
     model.eval()
     logits, _ = model(idx)
     # use all positions except we can score teacher-forced positions
-    probs = F.softmax(logits, dim=-1)
-    logp = torch.log(probs.clamp_min(1e-12))
+    logp = F.log_softmax(logits, dim=-1)
+    probs = logp.exp()
     ent = -(probs * logp).sum(dim=-1)  # (B, T)
     return ent.mean().item()
 

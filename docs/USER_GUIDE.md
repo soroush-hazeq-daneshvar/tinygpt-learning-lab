@@ -50,6 +50,19 @@ python -m pip install -r requirements.txt
 
 If PowerShell prevents environment activation, either follow your organization's guidance for local scripts or invoke `.venv\Scripts\python.exe` directly.
 
+### Optional and contributor dependencies
+
+The default requirements install the runtime and Jupyter notebook support. Install the
+following only when needed:
+
+```bash
+# pytest and Ruff (recommended before submitting a change)
+python -m pip install -r requirements-dev.txt
+
+# tiktoken, PEFT, Hugging Face utilities, plotting, and experiment tools
+python -m pip install -r requirements-optional.txt
+```
+
 ### Check the installation
 
 ```bash
@@ -235,7 +248,12 @@ python sessions/15_full_pipeline/main.py \
 - Do not commit credentials, private datasets, or large files accidentally.
 - To keep local weights out of Git, add `checkpoints/*.pt` to `.gitignore`.
 
-Checkpoints use PyTorch serialization. Load only checkpoint files you trust.
+Checkpoints use PyTorch serialization. The shared loader uses PyTorch's
+`weights_only=True` tensor-only mode, but a checkpoint is still untrusted input: load
+only files whose source and purpose you understand. A saved checkpoint records the
+model configuration, weights, optional optimizer state, and optional `training_state`
+(such as the completed step). `restore_checkpoint(...)` restores matching model and
+optimizer instances so a training loop can continue from that saved state.
 
 ## 8. Distributed training (advanced)
 
@@ -261,6 +279,7 @@ From the repository root:
 ```bash
 python -m pytest -q
 python -m compileall -q lib scripts sessions tools tests
+python -m ruff check .
 ```
 
 The tests cover model and data behavior, checkpoint round trips, attention causality, and the structure of the session notebooks.

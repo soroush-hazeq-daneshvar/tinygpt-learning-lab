@@ -6,9 +6,11 @@ Run from repo root:
 
 from __future__ import annotations
 
+import copy
 import math
 import sys
 from pathlib import Path
+from typing import Any
 
 import torch
 import torch.nn as nn
@@ -19,9 +21,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from lib.config import MiniGPTConfig
-from lib.data import CharDataset, make_demo_corpus
+from lib.data import CharDataset, get_batch, make_demo_corpus
 from lib.model import MiniGPT
 from lib.train_utils import pick_device
+
+
+ADAPTER_FORMAT_VERSION = 1
 
 
 def section(title: str) -> None:
@@ -35,9 +40,17 @@ class LoRALinear(nn.Module):
 
     def __init__(self, base: nn.Linear, r: int = 4, alpha: float = 8.0, dropout: float = 0.0):
         super().__init__()
-        assert r > 0
+        if not isinstance(base, nn.Linear):
+            raise TypeError("base must be an nn.Linear layer")
+        if not isinstance(r, int) or r <= 0:
+            raise ValueError("r must be a positive integer")
+        if alpha <= 0:
+            raise ValueError("alpha must be positive")
+        if not 0.0 <= dropout < 1.0:
+            raise ValueError("dropout must be in [0, 1)")
         self.base = base
         self.r = r
+        self.alpha = float(alpha)
         self.scaling = alpha / r
         # Freeze base
         for p in self.base.parameters():
@@ -60,30 +73,131 @@ class LoRALinear(nn.Module):
 
     @torch.no_grad()
     def merge(self) -> nn.Linear:
-        """Return a new Linear with W = W0 + scale * B @ A."""
-        merged = nn.Linear(self.base.in_features, self.base.out_features, bias=self.base.bias is not None)
+        """Return a new Linear with ``W = W0 + scale * B @ A``.
+
+        Dropout is intentionally absent from a merged inference layer, so
+        compare it with this wrapper in ``eval()`` mode (or use dropout=0).
+        The base layer and adapter tensors are never modified.
+        """
+        merged = nn.Linear(
+            self.base.in_features,
+            self.base.out_features,
+            bias=self.base.bias is not None,
+            device=self.base.weight.device,
+            dtype=self.base.weight.dtype,
+        )
         merged.weight.copy_(self.base.weight + self.scaling * (self.B @ self.A))
         if self.base.bias is not None:
             merged.bias.copy_(self.base.bias)
+        merged.train(self.training)
         return merged
+
+    def adapter_state_dict(self) -> dict[str, Any]:
+        """Return portable adapter tensors without copying or changing the base."""
+        return {
+            "r": self.r,
+            "alpha": self.alpha,
+            "A": self.A.detach().cpu(),
+            "B": self.B.detach().cpu(),
+        }
+
+    @torch.no_grad()
+    def load_adapter_state_dict(self, state: dict[str, Any]) -> None:
+        """Load a matching adapter onto this layer's current device and dtype."""
+        required = {"r", "alpha", "A", "B"}
+        missing = required.difference(state)
+        if missing:
+            raise ValueError(f"adapter state is missing fields: {sorted(missing)}")
+        if state["r"] != self.r or float(state["alpha"]) != self.alpha:
+            raise ValueError("adapter rank or alpha does not match the destination layer")
+        if tuple(state["A"].shape) != tuple(self.A.shape) or tuple(state["B"].shape) != tuple(self.B.shape):
+            raise ValueError("adapter tensor shapes do not match the destination layer")
+        self.A.copy_(state["A"].to(device=self.A.device, dtype=self.A.dtype))
+        self.B.copy_(state["B"].to(device=self.B.device, dtype=self.B.dtype))
+
+
+def _lora_modules(model: nn.Module) -> dict[str, LoRALinear]:
+    return {
+        name: module
+        for name, module in model.named_modules()
+        if isinstance(module, LoRALinear)
+    }
+
+
+def save_lora_adapters(model: nn.Module, path: str | Path) -> None:
+    """Save only LoRA matrices in a tensor-only, portable checkpoint."""
+    adapters = _lora_modules(model)
+    if not adapters:
+        raise ValueError("model has no LoRALinear adapters to save")
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    torch.save(
+        {
+            "format_version": ADAPTER_FORMAT_VERSION,
+            "adapters": {name: layer.adapter_state_dict() for name, layer in adapters.items()},
+        },
+        path,
+    )
+
+
+def load_lora_adapters(model: nn.Module, path: str | Path) -> None:
+    """Load adapters into an already LoRA-wrapped model using safe loading."""
+    try:
+        payload = torch.load(path, map_location="cpu", weights_only=True)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise ValueError(f"Could not safely load LoRA adapter checkpoint {path!s}") from exc
+    adapters = _lora_modules(model)
+    saved = payload.get("adapters") if isinstance(payload, dict) else None
+    if not isinstance(saved, dict):
+        raise ValueError("adapter checkpoint must contain an adapters dictionary")
+    if set(adapters) != set(saved):
+        raise ValueError("adapter checkpoint targets do not match this model")
+    for name, layer in adapters.items():
+        layer.load_adapter_state_dict(saved[name])
 
 
 def apply_lora_to_minigpt(model: MiniGPT, r: int = 4, alpha: float = 8.0) -> int:
     """Replace attention Linear layers with LoRALinear. Returns trainable count."""
     for block in model.transformer.h:
-        block.attn.c_attn = LoRALinear(block.attn.c_attn, r=r, alpha=alpha)
-        block.attn.c_proj = LoRALinear(block.attn.c_proj, r=r, alpha=alpha)
-        block.mlp.fc = LoRALinear(block.mlp.fc, r=r, alpha=alpha)
-        block.mlp.proj = LoRALinear(block.mlp.proj, r=r, alpha=alpha)
+        for parent, name in (
+            (block.attn, "c_attn"),
+            (block.attn, "c_proj"),
+            (block.mlp, "fc"),
+            (block.mlp, "proj"),
+        ):
+            layer = getattr(parent, name)
+            if isinstance(layer, LoRALinear):
+                raise ValueError("model has already been wrapped with LoRA")
+            setattr(parent, name, LoRALinear(layer, r=r, alpha=alpha))
 
     # Freeze embeddings + head + norms by default; only LoRA params train
     for name, p in model.named_parameters():
-        if "A" in name or "B" in name:
+        if name.endswith(".A") or name.endswith(".B"):
             p.requires_grad = True
         else:
             p.requires_grad = False
 
     return sum(p.numel() for p in model.parameters() if p.requires_grad)
+
+
+def merge_lora_in_minigpt(model: MiniGPT) -> MiniGPT:
+    """Copy a LoRA-wrapped MiniGPT and replace every adapter with its merge.
+
+    The original model remains available for further adapter training or for
+    saving the compact adapter checkpoint.
+    """
+    merged = copy.deepcopy(model)
+    for block in merged.transformer.h:
+        for parent, name in (
+            (block.attn, "c_attn"),
+            (block.attn, "c_proj"),
+            (block.mlp, "fc"),
+            (block.mlp, "proj"),
+        ):
+            layer = getattr(parent, name)
+            if isinstance(layer, LoRALinear):
+                setattr(parent, name, layer.merge())
+    return merged
 
 
 def demo_lora_math() -> None:
@@ -129,12 +243,10 @@ def demo_finetune_minigpt() -> None:
 
     # Pretend "pretrained": train full model a little first
     opt = torch.optim.AdamW(model.parameters(), lr=3e-3)
-    data = ds.data.to(device)
+    data = ds.data
     model.train()
     for it in range(100):
-        i = torch.randint(0, len(data) - 65, (16,))
-        x = torch.stack([data[j : j + 64] for j in i])
-        y = torch.stack([data[j + 1 : j + 65] for j in i])
+        x, y = get_batch(data, batch_size=16, block_size=64, device=device)
         _, loss = model(x, y)
         opt.zero_grad()
         loss.backward()
@@ -148,15 +260,21 @@ def demo_finetune_minigpt() -> None:
 
     opt = torch.optim.AdamW((p for p in model.parameters() if p.requires_grad), lr=1e-3)
     for it in range(150):
-        i = torch.randint(0, len(data) - 65, (16,))
-        x = torch.stack([data[j : j + 64] for j in i])
-        y = torch.stack([data[j + 1 : j + 65] for j in i])
+        x, y = get_batch(data, batch_size=16, block_size=64, device=device)
         _, loss = model(x, y)
         opt.zero_grad()
         loss.backward()
         opt.step()
         if it % 50 == 0:
             print(f"lora iter {it:3d} | loss {loss.item():.4f}")
+
+    # Merging is an inference optimization, so compare with dropout disabled.
+    model.eval()
+    probe = data[:64].unsqueeze(0).to(device)
+    merged = merge_lora_in_minigpt(model).eval()
+    wrapped_logits, _ = model(probe)
+    merged_logits, _ = merged(probe)
+    print("merged MiniGPT matches adapters:", torch.allclose(wrapped_logits, merged_logits, atol=1e-5))
 
 
 def demo_peft_note() -> None:

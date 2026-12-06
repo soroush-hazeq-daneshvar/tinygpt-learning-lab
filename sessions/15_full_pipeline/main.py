@@ -25,6 +25,7 @@ from lib.data import CharDataset, TextFileDataset, get_batch, make_demo_corpus, 
 from lib.model import MiniGPT
 from lib.train_utils import (
     estimate_loss,
+    checkpoint_metadata,
     get_torch_dtype,
     get_lr,
     load_checkpoint,
@@ -148,6 +149,7 @@ def train(args: argparse.Namespace) -> None:
                         "prompt_default": args.prompt,
                         "best_val": best_val,
                     },
+                    training_state={"step": it},
                 )
 
     best_model = load_checkpoint(args.checkpoint, device=device)
@@ -173,7 +175,7 @@ def generate_from_model(model: MiniGPT, ds: CharDataset, args: argparse.Namespac
 def generate_only(args: argparse.Namespace) -> None:
     device = pick_device(args.device)
     model = load_checkpoint(args.checkpoint, device=device)
-    ckpt = torch.load(args.checkpoint, map_location=device, weights_only=False)
+    ckpt = checkpoint_metadata(args.checkpoint, device=device)
     itos = {int(k): v for k, v in ckpt["extra"]["itos"].items()}
     stoi = ckpt["extra"]["stoi"]
 

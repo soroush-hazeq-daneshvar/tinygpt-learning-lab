@@ -8,6 +8,8 @@ from .train_utils import (
     estimate_loss,
     save_checkpoint,
     load_checkpoint,
+    restore_checkpoint,
+    checkpoint_metadata,
     seed_everything,
     get_torch_dtype,
 )
@@ -23,6 +25,8 @@ __all__ = [
     "estimate_loss",
     "save_checkpoint",
     "load_checkpoint",
+    "restore_checkpoint",
+    "checkpoint_metadata",
     "seed_everything",
     "get_torch_dtype",
 ]

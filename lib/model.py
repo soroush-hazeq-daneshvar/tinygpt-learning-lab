@@ -39,7 +39,13 @@ class CausalSelfAttention(nn.Module):
         self.register_buffer("mask", mask.view(1, 1, config.block_size, config.block_size))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        if x.ndim != 3:
+            raise ValueError("attention input must have shape (batch, sequence, embedding)")
         B, T, C = x.shape
+        if C != self.n_embd:
+            raise ValueError(f"expected embedding dimension {self.n_embd}, got {C}")
+        if T == 0 or T > self.mask.size(-1):
+            raise ValueError("attention sequence length is outside the configured block_size")
         qkv = self.c_attn(x)
         q, k, v = qkv.split(self.n_embd, dim=2)
 
@@ -115,6 +121,34 @@ class MiniGPT(nn.Module):
         elif isinstance(module, nn.Embedding):
             torch.nn.init.normal_(module.weight, mean=0.0, std=0.02)
 
+    def _validate_token_ids(
+        self,
+        idx: torch.Tensor,
+        name: str = "idx",
+        *,
+        allow_longer_than_context: bool = False,
+    ) -> None:
+        """Raise clear errors before ``nn.Embedding`` receives invalid IDs."""
+        if not isinstance(idx, torch.Tensor) or idx.ndim != 2:
+            raise ValueError(f"{name} must be a 2-D tensor with shape (batch, sequence)")
+        if idx.dtype != torch.long:
+            raise ValueError(f"{name} must use torch.long token IDs")
+        if idx.size(0) == 0 or idx.size(1) == 0:
+            raise ValueError(f"{name} must contain at least one token")
+        if not allow_longer_than_context and idx.size(1) > self.config.block_size:
+            raise ValueError(
+                f"Sequence length {idx.size(1)} exceeds block_size {self.config.block_size}"
+            )
+        if idx.device != self.transformer.wte.weight.device:
+            raise ValueError(
+                f"{name} is on {idx.device}, but the model is on "
+                f"{self.transformer.wte.weight.device}"
+            )
+        if idx.min().item() < 0 or idx.max().item() >= self.config.vocab_size:
+            raise ValueError(
+                f"{name} contains token IDs outside [0, {self.config.vocab_size})"
+            )
+
     def forward(
         self,
         idx: torch.Tensor,
@@ -127,17 +161,21 @@ class MiniGPT(nn.Module):
         Returns:
             logits (B, T, vocab), loss (scalar or None)
         """
-        if idx.ndim != 2:
-            raise ValueError("idx must be a 2-D tensor with shape (batch, sequence)")
+        self._validate_token_ids(idx)
         B, T = idx.shape
-        if T == 0:
-            raise ValueError("idx must contain at least one token")
-        if T > self.config.block_size:
-            raise ValueError(
-                f"Sequence length {T} exceeds block_size {self.config.block_size}"
-            )
-        if targets is not None and targets.shape != idx.shape:
-            raise ValueError("targets must have the same shape as idx")
+        if targets is not None:
+            if targets.shape != idx.shape:
+                raise ValueError("targets must have the same shape as idx")
+            if targets.dtype != torch.long:
+                raise ValueError("targets must use torch.long token IDs")
+            if targets.device != idx.device:
+                raise ValueError("targets and idx must be on the same device")
+            if targets.min().item() < -1 or targets.max().item() >= self.config.vocab_size:
+                raise ValueError(
+                    f"targets must use -1 or token IDs in [0, {self.config.vocab_size})"
+                )
+            if not targets.ne(-1).any().item():
+                raise ValueError("targets must contain at least one non-padding token")
         pos = torch.arange(0, T, dtype=torch.long, device=idx.device)
 
         tok_emb = self.transformer.wte(idx)
@@ -152,8 +190,8 @@ class MiniGPT(nn.Module):
         loss = None
         if targets is not None:
             loss = F.cross_entropy(
-                logits.view(-1, logits.size(-1)),
-                targets.view(-1),
+                logits.reshape(-1, logits.size(-1)),
+                targets.reshape(-1),
                 ignore_index=-1,
             )
         return logits, loss
@@ -167,14 +205,13 @@ class MiniGPT(nn.Module):
         top_k: Optional[int] = None,
     ) -> torch.Tensor:
         """Autoregressive sampling. idx shape: (B, T)."""
-        if idx.ndim != 2 or idx.size(0) == 0 or idx.size(1) == 0:
-            raise ValueError("idx must be a non-empty 2-D tensor")
+        self._validate_token_ids(idx, allow_longer_than_context=True)
         if max_new_tokens < 0:
             raise ValueError("max_new_tokens must be non-negative")
         if temperature <= 0:
             raise ValueError("temperature must be positive")
-        if top_k is not None and top_k <= 0:
-            raise ValueError("top_k must be positive")
+        if top_k is not None and (not isinstance(top_k, int) or top_k <= 0):
+            raise ValueError("top_k must be a positive integer")
         for _ in range(max_new_tokens):
             idx_cond = idx[:, -self.config.block_size :]
             logits, _ = self(idx_cond)

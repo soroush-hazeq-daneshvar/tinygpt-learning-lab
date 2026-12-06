@@ -45,6 +45,8 @@ class CharDataset(Dataset):
         return max(0, len(self.data) - self.block_size)
 
     def __getitem__(self, idx: int) -> Tuple[torch.Tensor, torch.Tensor]:
+        if not isinstance(idx, int) or not 0 <= idx < len(self):
+            raise IndexError(f"sample index {idx!r} is outside [0, {len(self)})")
         chunk = self.data[idx : idx + self.block_size + 1]
         return chunk[:-1], chunk[1:]
 
@@ -61,19 +63,30 @@ def get_batch(
     data: torch.Tensor,
     batch_size: int,
     block_size: int,
-    device: str = "cpu",
+    device: str | torch.device = "cpu",
 ) -> Tuple[torch.Tensor, torch.Tensor]:
-    """Sample a random batch of contiguous sequences from a 1-D token tensor."""
+    """Sample next-token windows from a one-dimensional ``torch.long`` stream.
+
+    A stream of exactly ``block_size + 1`` tokens has one valid window, so it is
+    intentionally accepted.  Indexing is vectorized and happens on the token
+    stream's device before the finished batch is moved to ``device``.
+    """
+    if not isinstance(data, torch.Tensor) or data.ndim != 1:
+        raise ValueError("data must be a 1-D token tensor")
+    if data.dtype != torch.long:
+        raise ValueError("data must use torch.long token IDs")
     if batch_size <= 0:
         raise ValueError("batch_size must be positive")
     if block_size <= 0:
         raise ValueError("block_size must be positive")
-    max_start = len(data) - block_size - 1
-    if max_start < 1:
+    max_start = data.numel() - block_size - 1
+    if max_start < 0:
         raise ValueError("Not enough tokens for the requested block_size.")
-    ix = torch.randint(0, max_start + 1, (batch_size,))
-    x = torch.stack([data[i : i + block_size] for i in ix])
-    y = torch.stack([data[i + 1 : i + block_size + 1] for i in ix])
+    starts = torch.randint(0, max_start + 1, (batch_size,), device=data.device)
+    offsets = torch.arange(block_size, device=data.device)
+    positions = starts[:, None] + offsets[None, :]
+    x = data[positions]
+    y = data[positions + 1]
     return x.to(device), y.to(device)
 
 
@@ -82,6 +95,8 @@ def train_val_split(
     frac: float = 0.9,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """Split a 1-D token tensor into train / val contiguous parts."""
+    if not isinstance(data, torch.Tensor) or data.ndim != 1:
+        raise ValueError("data must be a 1-D token tensor")
     if len(data) == 0:
         raise ValueError("Cannot split an empty tensor")
     if not 0.0 < frac < 1.0:

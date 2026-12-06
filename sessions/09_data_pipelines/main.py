@@ -30,6 +30,10 @@ class PackedLMDataset(Dataset):
     """Non-overlapping packed blocks from a 1-D token tensor."""
 
     def __init__(self, data: torch.Tensor, block_size: int):
+        if data.ndim != 1 or data.dtype != torch.long:
+            raise ValueError("data must be a 1-D torch.long token tensor")
+        if block_size <= 0:
+            raise ValueError("block_size must be positive")
         self.block_size = block_size
         # Drop remainder so every block is full
         n = ((len(data) - 1) // block_size) * block_size
@@ -48,6 +52,14 @@ class RandomCropLMDataset(Dataset):
     """Random-access crop dataset (one virtual length)."""
 
     def __init__(self, data: torch.Tensor, block_size: int, virtual_len: int = 10_000):
+        if data.ndim != 1 or data.dtype != torch.long:
+            raise ValueError("data must be a 1-D torch.long token tensor")
+        if block_size <= 0:
+            raise ValueError("block_size must be positive")
+        if len(data) < block_size + 1:
+            raise ValueError("data needs at least block_size + 1 tokens")
+        if virtual_len <= 0:
+            raise ValueError("virtual_len must be positive")
         self.data = data
         self.block_size = block_size
         self.virtual_len = virtual_len
@@ -56,7 +68,8 @@ class RandomCropLMDataset(Dataset):
         return self.virtual_len
 
     def __getitem__(self, _idx: int):
-        i = torch.randint(0, len(self.data) - self.block_size - 1, (1,)).item()
+        max_start = len(self.data) - self.block_size - 1
+        i = torch.randint(0, max_start + 1, (1,)).item()
         chunk = self.data[i : i + self.block_size + 1]
         return chunk[:-1], chunk[1:]
 

@@ -23,9 +23,12 @@ By the end you will have:
 python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 
-# 2. Install dependencies
+# 2. Install the core lessons + notebooks
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+
+# Optional: install test/lint tools for contributing
+python -m pip install -r requirements-dev.txt
 
 # 3. Run the first lesson from the repository root
 python sessions/00_training_basics/main.py
@@ -39,6 +42,8 @@ python scripts/train_llm.py --max-iters 100 --device cpu
 
 For available training and generation options, run `python scripts/train_llm.py --help`.
 CPU works for every lesson; CUDA or Apple MPS can speed up larger experiments.
+The core requirements deliberately stay small. Optional tokenizer, PEFT, Hugging Face,
+and experiment-tracking integrations live in `requirements-optional.txt`.
 
 ## Curriculum map
 

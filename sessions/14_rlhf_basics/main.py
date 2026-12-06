@@ -79,8 +79,8 @@ def demo_reward_model() -> None:
         return win, lose
 
     for step in range(80):
-        w, l = sample_pair()
-        loss = bradley_terry_loss(rm(w), rm(l))
+        winner, loser = sample_pair()
+        loss = bradley_terry_loss(rm(winner), rm(loser))
         opt.zero_grad()
         loss.backward()
         opt.step()
@@ -88,10 +88,10 @@ def demo_reward_model() -> None:
             print(f"step {step:3d} | BT loss {loss.item():.4f}")
 
     with torch.no_grad():
-        w, l = sample_pair(4)
-        print("r(win):", rm(w).round(decimals=3).tolist())
-        print("r(lose):", rm(l).round(decimals=3).tolist())
-        print("prefer win?", (rm(w) > rm(l)).tolist())
+        winner, loser = sample_pair(4)
+        print("r(win):", rm(winner).round(decimals=3).tolist())
+        print("r(lose):", rm(loser).round(decimals=3).tolist())
+        print("prefer win?", (rm(winner) > rm(loser)).tolist())
 
 
 def demo_dpo() -> None:
@@ -111,16 +111,18 @@ def demo_dpo() -> None:
 
 
 def demo_kl_penalty() -> None:
-    section("3. KL penalty sketch (keep policy near reference)")
-    # KL(pi || ref) ≈ E_x[log pi(x) - log ref(x)]
-    log_pi = torch.tensor([-1.0, -1.2, -0.8])
-    log_ref = torch.tensor([-1.1, -1.1, -1.0])
-    # For a single sampled token distribution this is illustrative only
+    section("3. KL penalty (keep policy near reference)")
+    # KL(pi || ref) = sum_x pi(x) * (log pi(x) - log ref(x)).
+    # Convert logits to normalized log-probabilities before applying it.
+    policy_logits = torch.tensor([-1.0, -1.2, -0.8])
+    reference_logits = torch.tensor([-1.1, -1.1, -1.0])
+    log_pi = F.log_softmax(policy_logits, dim=-1)
+    log_ref = F.log_softmax(reference_logits, dim=-1)
     kl = (log_pi.exp() * (log_pi - log_ref)).sum()
     reward = torch.tensor(1.5)  # from RM
     lambda_kl = 0.2
     objective = reward - lambda_kl * kl
-    print(f"RM reward={reward.item():.2f} | KL≈{kl.item():.4f} | reward-λKL={objective.item():.4f}")
+    print(f"RM reward={reward.item():.2f} | KL={kl.item():.4f} | reward-λKL={objective.item():.4f}")
     print("PPO maximizes this style of objective with clipped updates.")
 
 

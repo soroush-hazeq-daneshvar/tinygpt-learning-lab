@@ -16,13 +16,14 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from lib.config import MiniGPTConfig, TrainConfig
-from lib.data import CharDataset, make_demo_corpus, train_val_split
+from lib.data import CharDataset, get_batch, make_demo_corpus, train_val_split
 from lib.model import MiniGPT
-from lib.train_utils import get_lr, pick_device, save_checkpoint
+from lib.train_utils import estimate_loss, get_lr, pick_device, save_checkpoint, seed_everything
 
 
 def main() -> None:
     print("Session 07 — GPT from Scratch\n")
+    seed_everything(42)
     device = pick_device("auto")
     print(f"device: {device}")
 
@@ -63,17 +64,20 @@ def main() -> None:
         for pg in opt.param_groups:
             pg["lr"] = lr
 
-        ix = torch.randint(0, len(train_data) - block_size - 1, (train_cfg.batch_size,))
-        x = torch.stack([train_data[i : i + block_size] for i in ix]).to(device)
-        y = torch.stack([train_data[i + 1 : i + block_size + 1] for i in ix]).to(device)
+        x, y = get_batch(train_data, train_cfg.batch_size, block_size, device)
 
         _, loss = model(x, y)
         opt.zero_grad(set_to_none=True)
         loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), train_cfg.grad_clip)
         opt.step()
 
         if it % train_cfg.log_interval == 0 or it == train_cfg.max_iters - 1:
             print(f"iter {it:4d} | loss {loss.item():.4f} | lr {lr:.2e}")
+
+        if it % train_cfg.eval_interval == 0 or it == train_cfg.max_iters - 1:
+            losses = estimate_loss(model, train_data, val_data, train_cfg, block_size)
+            print(f"  eval | train {losses['train']:.4f} | val {losses['val']:.4f}")
 
     ckpt = Path(train_cfg.out_dir) / "session07_minigpt.pt"
     save_checkpoint(ckpt, model, opt, extra={"itos": ds.itos, "stoi": ds.stoi})

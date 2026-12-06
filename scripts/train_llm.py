@@ -30,6 +30,7 @@ from lib.data import (
 from lib.model import MiniGPT
 from lib.train_utils import (
     estimate_loss,
+    checkpoint_metadata,
     get_lr,
     get_torch_dtype,
     load_checkpoint,
@@ -172,11 +173,12 @@ def train(args: argparse.Namespace) -> None:
                         "step": it,
                         "train_config": train_cfg.to_dict(),
                     },
+                    training_state={"step": it},
                 )
 
     # Generate from the best validation checkpoint, not the final noisy state.
     best_model = load_checkpoint(args.checkpoint, device=device)
-    ckpt = torch.load(args.checkpoint, map_location=device, weights_only=False)
+    ckpt = checkpoint_metadata(args.checkpoint, device=device)
     _generate(
         best_model,
         ckpt["extra"]["stoi"],
@@ -213,7 +215,7 @@ def generate_only(args: argparse.Namespace) -> None:
     ckpt_path = Path(args.checkpoint)
     if not ckpt_path.is_file():
         raise FileNotFoundError(f"Checkpoint not found: {ckpt_path}")
-    ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
+    ckpt = checkpoint_metadata(ckpt_path, device=device)
     model = load_checkpoint(ckpt_path, device=device)
     stoi = ckpt["extra"]["stoi"]
     itos = {int(k): v for k, v in ckpt["extra"]["itos"].items()}

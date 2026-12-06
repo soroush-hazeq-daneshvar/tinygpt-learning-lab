@@ -1,0 +1,4 @@
+# Test and lint tools used by local development and CI.
+-r requirements.txt
+pytest>=8.0.0
+ruff>=0.8.0

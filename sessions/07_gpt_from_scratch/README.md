@@ -33,8 +33,7 @@ logits → / temperature → optional top-k filter → softmax → multinomial s
 ## How to use
 
 ```bash
-# From repo root (recommended — uses shared lib/)
-cd "/Users/snapp/Downloads/NuralNetwork Learning"
+# From the repository root (recommended — uses shared lib/)
 python sessions/07_gpt_from_scratch/main.py
 
 # Or from the session folder

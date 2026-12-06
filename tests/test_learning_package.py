@@ -1,11 +1,10 @@
-import json
 import importlib.util
+import json
 from pathlib import Path
 
 import torch
 
 from lib.config import MiniGPTConfig
-from lib.data import CharDataset
 from lib.model import MiniGPT
 
 
