@@ -21,11 +21,14 @@ def section(title: str) -> None:
 
 def sinusoidal_positions(T: int, d_model: int) -> torch.Tensor:
     """Classic Transformer sinusoidal positional encoding. Returns (T, d)."""
+    if T <= 0 or d_model <= 0:
+        raise ValueError("T and d_model must be positive")
     pe = torch.zeros(T, d_model)
     position = torch.arange(0, T, dtype=torch.float).unsqueeze(1)
     div = torch.exp(torch.arange(0, d_model, 2).float() * (-math.log(10000.0) / d_model))
     pe[:, 0::2] = torch.sin(position * div)
-    pe[:, 1::2] = torch.cos(position * div)
+    # Odd widths have one more sine than cosine column.
+    pe[:, 1::2] = torch.cos(position * div[: pe[:, 1::2].shape[1]])
     return pe
 
 
@@ -40,7 +43,11 @@ class EmbeddingStack(nn.Module):
         self.block_size = block_size
 
     def forward(self, idx: torch.Tensor) -> torch.Tensor:
-        B, T = idx.shape
+        if idx.ndim != 2 or idx.dtype != torch.long:
+            raise ValueError("idx must be a 2-D torch.long token tensor")
+        _, T = idx.shape
+        if T == 0 or T > self.block_size:
+            raise ValueError("sequence length must be between 1 and block_size")
         pos = torch.arange(T, device=idx.device)
         return self.drop(self.wte(idx) + self.wpe(pos))
 

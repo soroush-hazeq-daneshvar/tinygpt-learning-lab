@@ -1,0 +1,14 @@
+# Optional integrations. The core lessons do not import these packages.
+# Install this file only when you want the associated experiments.
+tiktoken>=0.5.0
+peft>=0.7.0
+sentencepiece>=0.1.99
+tokenizers>=0.15.0
+transformers>=4.36.0
+datasets>=2.16.0
+accelerate>=0.25.0
+einops>=0.7.0
+matplotlib>=3.8.0
+seaborn>=0.13.0
+tensorboard>=2.15.0
+wandb>=0.16.0

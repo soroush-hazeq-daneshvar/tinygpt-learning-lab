@@ -48,6 +48,10 @@ Trains a from-scratch LoRA wrapper around MiniGPT linear layers (no Hugging Face
 2. Merge LoRA into base weights and confirm outputs match.
 3. Freeze everything except LoRA on `c_attn` only.
 
+The example's merge creates a separate `nn.Linear` on the base layer's existing
+device and dtype, retains its bias behavior, and leaves the frozen base weights
+unchanged. Compare a merged layer in `eval()` mode when LoRA dropout is nonzero.
+
 ## Next
 
 → [Session 12 — Distributed Training](../12_distributed_training/)

@@ -51,58 +51,66 @@ def setup() -> tuple[int, int, torch.device]:
 
 
 def cleanup() -> None:
-    dist.destroy_process_group()
+    """Destroy a process group only if setup completed successfully."""
+    if dist.is_available() and dist.is_initialized():
+        dist.destroy_process_group()
 
 
 def main() -> None:
     rank, world, device = setup()
-    if rank == 0:
-        print(f"DDP world_size={world} device={device}")
-
-    text = make_demo_corpus(repeats=40)
-    ds = CharDataset(text, block_size=32)
-    # Build a fixed set of (x, y) pairs for the sampler
-    xs, ys = [], []
-    data = ds.data
-    for i in range(0, len(data) - 33, 32):
-        xs.append(data[i : i + 32])
-        ys.append(data[i + 1 : i + 33])
-    dataset = TensorDataset(torch.stack(xs), torch.stack(ys))
-    sampler = DistributedSampler(dataset, num_replicas=world, rank=rank, shuffle=True)
-    loader = DataLoader(dataset, batch_size=8, sampler=sampler)
-
-    cfg = MiniGPTConfig(
-        vocab_size=ds.vocab_size,
-        block_size=32,
-        n_layer=2,
-        n_head=2,
-        n_embd=64,
-        dropout=0.0,
-    )
-    model = MiniGPT(cfg).to(device)
-    if device.type == "cuda":
-        model = DDP(model, device_ids=[device.index])
-    else:
-        model = DDP(model)
-
-    opt = torch.optim.AdamW(model.parameters(), lr=3e-3)
-
-    for epoch in range(2):
-        sampler.set_epoch(epoch)
-        total = 0.0
-        n = 0
-        for x, y in loader:
-            x, y = x.to(device), y.to(device)
-            _, loss = model(x, y)
-            opt.zero_grad(set_to_none=True)
-            loss.backward()
-            opt.step()
-            total += loss.item()
-            n += 1
+    try:
         if rank == 0:
-            print(f"epoch {epoch} | mean loss {total / max(n, 1):.4f}")
+            print(f"DDP world_size={world} device={device}")
 
-    cleanup()
+        text = make_demo_corpus(repeats=40)
+        ds = CharDataset(text, block_size=32)
+        # Build a fixed set of (x, y) pairs for the sampler.
+        xs, ys = [], []
+        data = ds.data
+        for i in range(0, len(data) - 33, 32):
+            xs.append(data[i : i + 32])
+            ys.append(data[i + 1 : i + 33])
+        dataset = TensorDataset(torch.stack(xs), torch.stack(ys))
+        sampler = DistributedSampler(dataset, num_replicas=world, rank=rank, shuffle=True)
+        loader = DataLoader(dataset, batch_size=8, sampler=sampler)
+
+        cfg = MiniGPTConfig(
+            vocab_size=ds.vocab_size,
+            block_size=32,
+            n_layer=2,
+            n_head=2,
+            n_embd=64,
+            dropout=0.0,
+        )
+        model = MiniGPT(cfg).to(device)
+        if device.type == "cuda":
+            model = DDP(model, device_ids=[device.index])
+        else:
+            model = DDP(model)
+
+        opt = torch.optim.AdamW(model.parameters(), lr=3e-3)
+
+        for epoch in range(2):
+            sampler.set_epoch(epoch)
+            total = 0.0
+            n = 0
+            for x, y in loader:
+                x, y = x.to(device), y.to(device)
+                _, loss = model(x, y)
+                opt.zero_grad(set_to_none=True)
+                loss.backward()
+                opt.step()
+                total += loss.item()
+                n += 1
+
+            # A rank-0-only local mean is misleading when samplers have
+            # uneven final batches, so aggregate sum and count across ranks.
+            metrics = torch.tensor([total, n], dtype=torch.float64, device=device)
+            dist.all_reduce(metrics, op=dist.ReduceOp.SUM)
+            if rank == 0:
+                print(f"epoch {epoch} | global mean loss {metrics[0].item() / max(metrics[1].item(), 1):.4f}")
+    finally:
+        cleanup()
 
 
 if __name__ == "__main__":

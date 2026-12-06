@@ -50,6 +50,10 @@ python sessions/12_distributed_training/main.py
 torchrun --standalone --nproc_per_node=2 sessions/12_distributed_training/ddp_train.py
 ```
 
+The real demo uses a `finally` block to destroy its process group after failures and
+reports a loss aggregated across all ranks. It is intentionally a small DDP example,
+not a fault-tolerant distributed training system.
+
 ## Exercises
 
 1. Explain why each rank needs a different `DistributedSampler` seed/epoch.

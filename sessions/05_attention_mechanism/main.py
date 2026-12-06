@@ -29,6 +29,12 @@ def scaled_dot_product_attention(
     q, k, v: (B, H, T, d_k)
     returns: out (B, H, T, d_k), weights (B, H, T, T)
     """
+    if q.ndim != 4 or k.ndim != 4 or v.ndim != 4:
+        raise ValueError("q, k, and v must have shape (batch, heads, sequence, channels)")
+    if q.shape[:-1] != k.shape[:-1] or q.shape[:-1] != v.shape[:-1]:
+        raise ValueError("q, k, and v must agree on batch, heads, and sequence length")
+    if q.size(-1) != k.size(-1):
+        raise ValueError("query and key dimensions must match")
     d_k = q.size(-1)
     scores = (q @ k.transpose(-2, -1)) / math.sqrt(d_k)
     if causal:
@@ -42,7 +48,8 @@ def scaled_dot_product_attention(
 class MultiHeadAttention(nn.Module):
     def __init__(self, d_model: int, n_head: int, dropout: float = 0.0, causal: bool = True):
         super().__init__()
-        assert d_model % n_head == 0
+        if d_model <= 0 or n_head <= 0 or d_model % n_head != 0:
+            raise ValueError("d_model must be positive and divisible by n_head")
         self.n_head = n_head
         self.d_k = d_model // n_head
         self.causal = causal
@@ -51,6 +58,8 @@ class MultiHeadAttention(nn.Module):
         self.drop = nn.Dropout(dropout)
 
     def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        if x.ndim != 3 or x.size(-1) != self.n_head * self.d_k:
+            raise ValueError("x must have shape (batch, sequence, d_model)")
         B, T, C = x.shape
         qkv = self.qkv(x).reshape(B, T, 3, self.n_head, self.d_k)
         qkv = qkv.permute(2, 0, 3, 1, 4)  # (3, B, H, T, d_k)
