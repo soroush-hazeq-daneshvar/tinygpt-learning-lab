@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TinyGPT Learning Lab — Interactive Course</title>
+<style>
+  :root {
+    --bg: #0c0f14;
+    --panel: #141922;
+    --panel-2: #1c2330;
+    --line: #2a3344;
+    --text: #e8eef7;
+    --muted: #93a0b5;
+    --accent: #f0b429;
+    --accent-2: #7dd3c0;
+    --good: #3ecf8e;
+    --bad: #ff6b6b;
+    --code-bg: #0a0d12;
+    --shadow: 0 18px 50px rgba(0,0,0,.35);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: "Segoe UI", "Avenir Next", "Helvetica Neue", sans-serif;
+    background:
+      radial-gradient(1200px 500px at 10% -10%, rgba(240,180,41,.12), transparent 50%),
+      radial-gradient(900px 400px at 100% 0%, rgba(125,211,192,.08), transparent 45%),
+      var(--bg);
+    color: var(--text);
+  }
+  button, input { font-family: inherit; }
+  .app { display: grid; grid-template-columns: 280px 1fr; min-height: 100vh; }
+  aside {
+    border-right: 1px solid var(--line);
+    background: rgba(12,15,20,.85);
+    backdrop-filter: blur(8px);
+    padding: 20px 14px 28px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow: auto;
+  }
+  .brand { padding: 6px 10px 16px; }
+  .brand h1 { font-size: 1.15rem; margin: 0 0 4px; letter-spacing: -.02em; }
+  .brand p { margin: 0; color: var(--muted); font-size: .82rem; line-height: 1.4; }
+  .overall {
+    margin: 8px 10px 16px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px;
+  }
+  .overall .row { display: flex; justify-content: space-between; font-size: .78rem; color: var(--muted); }
+  .bar { height: 8px; background: #0a0d12; border-radius: 99px; margin-top: 8px; overflow: hidden; }
+  .bar > span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); width: 0%; }
+  nav button.sess {
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    color: var(--text);
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 8px 10px;
+    margin-bottom: 4px;
+    cursor: pointer;
+    display: grid;
+    grid-template-columns: 28px 1fr auto;
+    gap: 8px;
+    align-items: center;
+  }
+  nav button.sess:hover { background: var(--panel); }
+  nav button.sess.active { background: var(--panel-2); border-color: var(--line); }
+  .num { font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 700; font-size: .85rem; }
+  .sess .t { font-size: .86rem; }
+  .sess .lv { display: block; color: var(--muted); font-size: .7rem; margin-top: 2px; }
+  .badge { font-size: .68rem; border-radius: 99px; padding: 2px 6px; border: 1px solid var(--line); color: var(--muted); }
+  .badge.pass { color: #062; background: var(--good); border-color: transparent; font-weight: 700; }
+  main { padding: 28px 36px 64px; max-width: 920px; }
+  .kicker { color: var(--accent-2); font-size: .75rem; letter-spacing: .12em; text-transform: uppercase; margin: 0 0 6px; }
+  h2 { margin: 0 0 8px; font-size: 1.8rem; letter-spacing: -.03em; }
+  .goal { color: var(--muted); line-height: 1.55; margin: 0 0 18px; }
+  .steps-nav { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+  .steps-nav button {
+    width: 34px; height: 34px; border-radius: 9px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer;
+  }
+  .steps-nav button.on { background: var(--accent); color: #1a1200; border-color: var(--accent); font-weight: 700; }
+  .steps-nav button.seen { border-color: #3d5a4a; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 22px 22px 18px;
+    box-shadow: var(--shadow);
+  }
+  .card h3 { margin: 0 0 10px; font-size: 1.2rem; }
+  .card p, .card li { line-height: 1.6; color: #d5deea; }
+  .card ul { padding-left: 1.15rem; }
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 16px;
+    overflow: auto;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: .84rem;
+    line-height: 1.5;
+    color: #d6e4ff;
+  }
+  .run-hint {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-left: 3px solid var(--accent);
+    background: rgba(240,180,41,.08);
+    border-radius: 0 10px 10px 0;
+    color: #f3e6c4;
+    font-size: .9rem;
+  }
+  .actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+  button.primary, button.ghost {
+    border-radius: 10px; padding: 10px 14px; cursor: pointer; font-weight: 650;
+  }
+  button.primary { background: var(--accent); color: #1a1200; border: 0; }
+  button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .q { margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+  .q:last-child { border-bottom: 0; }
+  .q h4 { margin: 0 0 10px; font-size: 1rem; }
+  .choice, .order-item {
+    display: block; width: 100%; text-align: left;
+    background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 12px; margin: 6px 0; cursor: pointer;
+  }
+  .choice.picked { border-color: var(--accent); }
+  .choice.right { border-color: var(--good); background: rgba(62,207,142,.12); }
+  .choice.wrong { border-color: var(--bad); background: rgba(255,107,107,.1); }
+  .explain { color: var(--muted); font-size: .9rem; margin: 8px 0 0; }
+  .scorebox {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    background: var(--panel-2); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px;
+  }
+  .home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+  .tile {
+    text-align: left; background: var(--panel); color: inherit;
+    border: 1px solid var(--line); border-radius: 14px; padding: 14px; cursor: pointer;
+  }
+  .tile:hover { border-color: var(--accent); }
+  .tile strong { display: block; margin: 6px 0 4px; }
+  .tile span { color: var(--muted); font-size: .82rem; }
+  .order-list { display: flex; flex-direction: column; gap: 6px; }
+  .order-item { display: flex; justify-content: space-between; align-items: center; }
+  .order-item .idx { color: var(--accent); font-weight: 700; margin-right: 8px; }
+  footer.note { margin-top: 22px; color: var(--muted); font-size: .8rem; }
+  @media (max-width: 860px) {
+    .app { grid-template-columns: 1fr; }
+    aside { position: relative; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+    main { padding: 18px 16px 48px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="brand">
+      <h1>TinyGPT Learning Lab</h1>
+      <p>Step-by-step PyTorch course. A quiz unlocks after each lesson.</p>
+    </div>
+    <div class="overall">
+      <div class="row"><span>Course progress</span><span id="pct">0%</span></div>
+      <div class="bar"><span id="bar"></span></div>
+      <div class="row" style="margin-top:8px"><span id="passedCount">0 / 16 tests passed</span></div>
+    </div>
+    <nav id="nav"></nav>
+  </aside>
+  <main id="main"></main>
+</div>
+<script>
+const PASS = 0.8;
+const KEY = "llm-lab-progress-v1";
+
+const SESSIONS = [
+  {
+    id: "00", title: "Training Basics", level: "Beginner",
+    folder: "sessions/00_training_basics",
+    goal: "Understand the repeated loop that turns model parameters into a trained model.",
+    steps: [
+      { title: "The training loop", html: "<ol><li>Forward pass</li><li>Calculate loss</li><li>Backward pass</li><li>Optimizer step</li><li>Clear gradients</li></ol><p>The loss is a single number that describes prediction error. Gradients tell the optimizer how to change parameters to reduce it.</p>", code: "optimizer.zero_grad(set_to_none=True)\npredictions = model(inputs)\nloss = loss_function(predictions, targets)\nloss.backward()\noptimizer.step()" },
+      { title: "Batches and iterations", html: "<p>A batch is a subset of examples used for one update. An iteration or step is one update. An epoch is one pass through the full training dataset.</p>", code: "batch_size = 32\n# One iteration processes at most batch_size examples\n# max_iters = number of parameter updates" },
+      { title: "Train vs eval", html: "<p><code>model.train()</code> enables training behavior such as dropout. <code>model.eval()</code> disables training-only behavior for validation and generation.</p>", code: "model.train()\n# run optimization\n\nmodel.eval()\nwith torch.no_grad():\n    predictions = model(validation_inputs)" },
+      { title: "Generalization", html: "<p>Training loss should usually decrease. Validation loss checks held-out data. Falling train loss with rising validation loss suggests overfitting; poor loss on both suggests underfitting.</p>", code: "print('train loss', train_loss)\nprint('val loss', val_loss)" },
+      { title: "Run the lesson", html: "<p>The script trains a tiny linear model to learn <code>y = 3x + 2</code> and prints train and validation loss.</p>", code: "cd sessions/00_training_basics\npython main.py" }
+    ],
+    quiz: [
+      { type: "mcq", q: "What does loss.backward() do?", choices: ["Updates model parameters", "Computes gradients", "Stops training", "Deletes old checkpoints"], answer: 1, explain: "The optimizer applies gradients during optimizer.step()." },
+      { type: "mcq", q: "What does an epoch represent?", choices: ["One parameter update", "One pass through the full dataset", "One gradient", "One validation example"], answer: 1, explain: "An epoch is a complete pass through the training dataset." },
+      { type: "mcq", q: "Why clear gradients before a new step?", choices: ["Gradients accumulate by default", "It resets the learning rate", "It enables dropout", "It loads a checkpoint"], answer: 0, explain: "PyTorch normally adds new gradients to existing .grad values." },
+      { type: "mcq", q: "Which mode should be used during validation?", choices: ["model.train()", "model.eval()", "model.backward()", "model.step()"], answer: 1, explain: "Eval mode disables training-only behavior such as dropout." },
+      { type: "mcq", q: "Validation loss rising while training loss falls may indicate…", choices: ["Underfitting", "Overfitting", "A larger vocabulary", "Successful generalization"], answer: 1, explain: "The model is improving on training data but not held-out data." }
+    ]
+  },
+  {
+    id: "01", title: "Tensors & Autograd", level: "Beginner",
+    folder: "sessions/01_tensors_and_autograd",
+    goal: "Tensors hold data. Autograd records operations so .backward() can fill gradients.",
+    steps: [
+      { title: "What a tensor is", html: "<p>A tensor is a multi-dimensional array. Rank is the number of axes.</p><ul><li>Scalar <code>()</code> — one number</li><li>Vector <code>(d,)</code> — one embedding</li><li>Matrix <code>(B, d)</code> — a batch of embeddings</li><li>Sequence <code>(B, T, d)</code> — batch × time × features</li></ul><p>LLM code constantly moves between these layouts with <code>view</code>, <code>reshape</code>, and <code>transpose</code>.</p>", code: "x = torch.arange(12).reshape(3, 4).float()\nprint(x.shape)          # torch.Size([3, 4])\nrow = torch.tensor([[10., 20., 30., 40.]])\ncol = torch.tensor([[1.], [2.], [3.]])\nprint((row + col).shape)  # broadcast → (3, 4)" },
+      { title: "Shapes you will see in attention", html: "<p>Self-attention splits channels into heads.</p><ul><li>Input <code>(B, T, C)</code></li><li>Per head <code>(B, H, T, d_k)</code> where <code>d_k = C / H</code></li><li>Scores <code>Q @ Kᵀ</code> → <code>(B, H, T, T)</code></li></ul><p>If a matmul fails, the last two dimensions are almost always the ones that do not match.</p>", code: "B, T, C, H = 2, 5, 8, 2\nx = torch.randn(B, T, C)\nhead_dim = C // H\nx_heads = x.view(B, T, H, head_dim).transpose(1, 2)\n# x_heads: (B, H, T, head_dim)" },
+      { title: "Autograd", html: "<p>Set <code>requires_grad=True</code> on tensors you want derivatives for. Every later op is recorded. <code>loss.backward()</code> walks that graph and writes <code>.grad</code>.</p><p>For <code>y = 3x² + 2x + 1</code>, the derivative is <code>6x + 2</code>. Autograd must match that number.</p>", code: "x = torch.tensor(2.0, requires_grad=True)\ny = 3 * x**2 + 2 * x + 1\ny.backward()\nprint(x.grad)   # 14.0  == 6*2 + 2" },
+      { title: "Clearing grads and no_grad", html: "<p>Gradients accumulate. After each optimizer step you must zero them, or the next step adds onto the old ones.</p><p><code>torch.no_grad()</code> turns recording off. Use it for evaluation and generation so you do not build a graph you will never backprop through.</p>", code: "with torch.no_grad():\n    w -= 0.1 * w.grad\n    w.grad.zero_()" },
+      { title: "Run the lesson", html: "<p>The Python file prints tensor demos, an analytic gradient check, and the device PyTorch picked (CPU, CUDA, or Apple MPS).</p>", code: "cd sessions/01_tensors_and_autograd\npython main.py" }
+    ],
+    quiz: [
+      { type: "mcq", q: "A tensor of shape (B, T, C) is…", choices: ["A single scalar loss", "Batch × sequence length × channels", "Only a square attention matrix", "A 1-D vocabulary index"], answer: 1, explain: "B is batch, T is time/tokens, C is the feature width." },
+      { type: "mcq", q: "What does loss.backward() do?", choices: ["Updates weights immediately", "Fills .grad using the recorded computation graph", "Deletes the model", "Disables dropout"], answer: 1, explain: "The optimizer step is what actually changes weights. backward only computes gradients." },
+      { type: "mcq", q: "Why call zero_grad (or grad.zero_())?", choices: ["Gradients accumulate by default", "It increases the learning rate", "It saves a checkpoint", "It switches the model to eval mode"], answer: 0, explain: "PyTorch adds new gradients onto existing ones unless you clear them." },
+      { type: "mcq", q: "torch.no_grad() is used when…", choices: ["You need a larger gradient", "You are running inference and do not want a graph", "You must enable dropout", "You are creating an Embedding"], answer: 1, explain: "Eval and generation should not track operations." },
+      { type: "mcq", q: "Attention scores Q @ Kᵀ for one head group have shape…", choices: ["(B, H, T, T)", "(V,)", "(B,)", "(d_k,)"], answer: 0, explain: "Each query position scores every key position, so the last two dims are T × T." }
+    ]
+  },
+  {
+    id: "02", title: "Neural Networks", level: "Beginner",
+    folder: "sessions/02_neural_networks",
+    goal: "Subclass nn.Module, stack layers, and know the difference between parameters and a saved state_dict.",
+    steps: [
+      { title: "The Module contract", html: "<p>Every model subclasses <code>nn.Module</code>, registers layers in <code>__init__</code>, and defines <code>forward</code>. Calling <code>model(x)</code> runs <code>forward</code>.</p>", code: "class TinyMLP(nn.Module):\n    def __init__(self, d_model, d_ff):\n        super().__init__()\n        self.fc1 = nn.Linear(d_model, d_ff)\n        self.fc2 = nn.Linear(d_ff, d_model)\n    def forward(self, x):\n        return self.fc2(F.gelu(self.fc1(x)))" },
+      { title: "Layers LLMs actually use", html: "<ul><li><code>nn.Linear</code> — Q, K, V, MLP, LM head</li><li><code>nn.Embedding</code> — token and position tables</li><li><code>nn.LayerNorm</code> — stabilize activations</li><li><code>nn.Dropout</code> — regularization</li><li><code>GELU</code> — the usual MLP nonlinearity</li></ul>", code: "" },
+      { title: "Parameters vs state_dict", html: "<p><code>model.parameters()</code> is what the optimizer updates. <code>state_dict()</code> is a name → tensor snapshot you can save and load into a fresh module of the same architecture.</p>", code: "torch.save(model.state_dict(), \"tinymlp.pt\")\nfresh.load_state_dict(torch.load(\"tinymlp.pt\", weights_only=True))" },
+      { title: "train() vs eval()", html: "<p>In <code>train()</code>, dropout randomly zeros activations, so two forwards differ. In <code>eval()</code>, dropout is off, so the same input yields the same output.</p>", code: "model.train()   # dropout active\nmodel.eval()    # dropout off" },
+      { title: "Run the lesson", html: "<p>Inspect parameter names, a tiny classifier loss, dropout behavior, and a save/load round trip.</p>", code: "python sessions/02_neural_networks/main.py" }
+    ],
+    quiz: [
+      { type: "mcq", q: "Where do you register layers so they become parameters?", choices: ["Inside forward only", "In __init__ after super().__init__()", "In a separate JSON file", "Only inside torch.no_grad"], answer: 1, explain: "Assigning nn.Linear / Embedding onto self in __init__ registers them." },
+      { type: "mcq", q: "Which layer turns token ids into vectors?", choices: ["nn.LayerNorm", "nn.Embedding", "nn.Dropout", "nn.GELU"], answer: 1, explain: "Embedding is a lookup table of shape (vocab, d_model)." },
+      { type: "mcq", q: "model.train() vs model.eval() mainly changes…", choices: ["The number of parameters", "Dropout (and BatchNorm) behavior", "The device", "The loss function"], answer: 1, explain: "Dropout is stochastic only in train mode." },
+      { type: "mcq", q: "state_dict() is…", choices: ["The computation graph", "A snapshot of weights and buffers you can reload", "The learning-rate schedule", "Only the biases"], answer: 1, explain: "Load it into a new module with the same layer names and shapes." },
+      { type: "mcq", q: "A Linear(d_model → 4*d_model) followed by GELU and a projection back is the…", choices: ["Causal mask", "Feed-forward MLP inside a transformer", "Tokenizer", "Reward model"], answer: 1, explain: "That expand-activate-project pattern is the block MLP." }
+    ]
+  },
+  {
+    id: "03", title: "The Training Loop", level: "Beginner",
+    folder: "sessions/03_training_loop",
+    goal: "Memorize the five-step optimization loop and the loss used for next-token prediction.",
+    steps: [
+      { title: "Five steps", html: "<ol><li>Forward: compute loss</li><li>zero_grad</li><li>backward</li><li>Optional gradient clip</li><li>optimizer.step</li></ol><p>Repeat over minibatches. That loop is identical for a tiny MLP and a large GPT.</p>", code: "pred = model(xb)\nloss = F.mse_loss(pred, yb)\nopt.zero_grad(set_to_none=True)\nloss.backward()\ntorch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)\nopt.step()" },
+      { title: "Language-model loss", html: "<p>Next-token prediction uses cross-entropy. Logits have shape <code>(N, vocab)</code> and targets are integer ids of shape <code>(N,)</code>.</p><p>The loss is the negative log probability of the correct next token, averaged over positions.</p>", code: "loss = F.cross_entropy(logits.view(-1, vocab), targets.view(-1))" },
+      { title: "Why clip gradients", html: "<p>A few huge gradients can knock weights far off the good region. Clipping the global L2 norm (often to 1.0) keeps updates finite. LLM training almost always clips.</p>", code: "" },
+      { title: "Gradient accumulation", html: "<p>If the GPU cannot hold a large batch, run several micro-batches, divide the loss by the number of micros, and call <code>step</code> once. Gradients add up across the micros because you do not zero them in between.</p>", code: "loss = F.mse_loss(model(xb), yb) / accum\nloss.backward()   # do this `accum` times, then one opt.step()" },
+      { title: "Run the lesson", html: "<p>Watch MSE fall on a synthetic regression task, then a tiny cross-entropy language model.</p>", code: "python sessions/03_training_loop/main.py" }
+    ],
+    quiz: [
+      { type: "order", q: "Click the training steps in the correct order.", items: ["Forward pass (compute loss)", "optimizer.zero_grad()", "loss.backward()", "clip_grad_norm_", "optimizer.step()"], explain: "Forward, clear grads, backward, clip, then step. Clipping is optional but standard for LLMs." },
+      { type: "mcq", q: "Next-token training uses which loss?", choices: ["MSE on embeddings only", "Cross-entropy between logits and target token ids", "KL between two identical models only", "Accuracy directly as the loss"], answer: 1, explain: "Cross-entropy matches a distribution over the vocabulary to the true next id." },
+      { type: "mcq", q: "set_to_none=True in zero_grad…", choices: ["Sets .grad to None instead of a zero tensor", "Freezes the model", "Disables autograd forever", "Saves a checkpoint"], answer: 0, explain: "It is a slightly cheaper way to clear accumulated gradients." },
+      { type: "mcq", q: "Gradient accumulation simulates a larger batch by…", choices: ["Changing vocab size", "Summing micro-batch gradients before one optimizer step", "Skipping backward", "Using only the learning rate"], answer: 1, explain: "Scale the loss by 1/accum so the summed grad matches a big batch." },
+      { type: "mcq", q: "clip_grad_norm_(..., 1.0) limits…", choices: ["The global L2 norm of gradients", "The number of layers", "The context length", "The tokenizer vocab"], answer: 0, explain: "If the norm is above 1, every gradient is scaled down together." }
+    ]
+  },
+  {
+    id: "04", title: "Embeddings & NLP", level: "Intermediate",
+    folder: "sessions/04_embeddings_and_nlp",
+    goal: "Turn token ids into vectors and add position so word order is visible to attention.",
+    steps: [
+      { title: "Token embeddings", html: "<p><code>nn.Embedding(V, d)</code> is a table of shape <code>(vocab, d_model)</code>. Token id 42 returns row 42. Those rows are learned: similar tokens often end up nearby.</p>", code: "emb = nn.Embedding(50, 16)\nids = torch.tensor([[1, 5, 5, 9]])\nout = emb(ids)          # (1, 4, 16)\n# ids 5 and 5 share the exact same vector" },
+      { title: "Why positions exist", html: "<p>Attention by itself does not know order. “dog bites man” and “man bites dog” would look the same without positions. You must inject position into the residual stream.</p>", code: "" },
+      { title: "Two common encodings", html: "<ul><li><b>Learned absolute</b> (GPT-2): <code>nn.Embedding(block_size, d)</code> indexed by 0..T-1</li><li><b>Sinusoidal</b> (original Transformer): fixed sin/cos of the position index</li></ul><p>MiniGPT uses learned absolute positions. RoPE (rotating Q and K) is the modern alternative used by LLaMA-style models.</p>", code: "x = token_emb(token_ids) + pos_emb(positions)   # (B, T, d)" },
+      { title: "Similarity", html: "<p>Cosine similarity near 1 means two embedding rows point the same way. After training, related tokens cluster. At init they are just random.</p>", code: "" },
+      { title: "Run the lesson", html: "<p>Compare learned vs sinusoidal positions and take a few training steps on an embedding stack plus a linear head.</p>", code: "python sessions/04_embeddings_and_nlp/main.py" }
+    ],
+    quiz: [
+      { type: "mcq", q: "nn.Embedding(vocab, d) returns a vector of length…", choices: ["vocab", "d", "batch × vocab", "1"], answer: 1, explain: "Each row is a d-dimensional vector. The table has `vocab` rows." },
+      { type: "mcq", q: "Why add positional embeddings?", choices: ["To increase vocab size", "Because self-attention is otherwise blind to token order", "To replace the loss", "To disable dropout"], answer: 1, explain: "Without positions, a permutation of the same tokens looks identical to attention." },
+      { type: "mcq", q: "GPT-2 style positions are…", choices: ["A learned embedding indexed by 0..T-1", "Always RoPE", "A Python string", "The LM head bias"], answer: 0, explain: "Absolute learned positions are what this course’s MiniGPT uses." },
+      { type: "mcq", q: "Token embedding + position embedding is combined by…", choices: ["Matrix multiply of vocab × vocab", "Elementwise addition", "Concatenation only along the batch dim", "Softmax"], answer: 1, explain: "Both tensors are (B, T, d), so they add." },
+      { type: "mcq", q: "The same token id in two positions…", choices: ["Always has different token vectors before adding position", "Looks up the same token row; position makes the sum differ", "Cannot be embedded", "Has no gradient"], answer: 1, explain: "The token table is shared. Position is what distinguishes the two occurrences." }
+    ]
+  },
+  {
+    id: "05", title: "Attention", level: "Intermediate",
+    folder: "sessions/05_attention_mechanism",
+    goal: "Implement scaled dot-product attention and a causal mask so tokens cannot see the future.",
+    steps: [
+      { title: "The formula", html: "<p><b>Attention(Q, K, V) = softmax(QKᵀ / √dₖ) V</b></p><ul><li>Q — what this position is looking for</li><li>K — what each position contains</li><li>V — the content that gets mixed</li></ul><p>Dividing by √dₖ keeps the softmax from saturating when dₖ is large.</p>", code: "scores = (q @ k.transpose(-2, -1)) / math.sqrt(d_k)\nweights = softmax(scores, dim=-1)\nout = weights @ v" },
+      { title: "Causal mask", html: "<p>A language model predicting the next token must not peek ahead. A lower-triangular mask keeps position t attending only to positions ≤ t. Forbidden scores are set to −inf before softmax, so their probability becomes 0.</p>", code: "mask = torch.tril(torch.ones(T, T))\nscores = scores.masked_fill(mask == 0, float('-inf'))" },
+      { title: "Multi-head", html: "<p>Split the width into H heads. Each head can learn a different relationship. Concatenate the head outputs and project with Wₒ back to d_model.</p><p>Weights have shape <code>(B, H, T, T)</code>.</p>", code: "" },
+      { title: "Sanity check", html: "<p>Each attention row sums to 1. In a causal mask, the first row is one-hot on position 0: that token can only see itself. A non-causal mask lets position 0 put mass on future tokens — that is a leak.</p>", code: "" },
+      { title: "Run the lesson", html: "<p>Print a 5×5 causal attention matrix and compare it with an unmasked one.</p>", code: "python sessions/05_attention_mechanism/main.py" }
+    ],
+    quiz: [
+      { type: "mcq", q: "Why divide QKᵀ by √dₖ?", choices: ["To change the vocab size", "To keep softmax inputs from growing with head dimension", "To remove the causal mask", "To tie embedding weights"], answer: 1, explain: "Dot products grow with dimension; the scale keeps softmax in a useful range." },
+      { type: "mcq", q: "A causal mask sets future positions to…", choices: ["0 before softmax, which is not enough", "−inf before softmax so those probabilities become 0", "1 after softmax", "The learning rate"], answer: 1, explain: "Softmax(−inf) is 0. Masking with 0 after softmax would not be a valid distribution fix by itself if you only zero scores before softmax incorrectly — the standard is −inf on scores." },
+      { type: "mcq", q: "Multi-head attention output, after concat and the output projection, has shape…", choices: ["(B, T, d_model)", "(T,)", "(vocab, vocab)", "(1,)"], answer: 0, explain: "Heads are merged back into the residual stream width." },
+      { type: "mcq", q: "In a causal attention row for the first token…", choices: ["It attends uniformly to the whole future", "All mass is on itself", "The row sums to 0", "It is undefined"], answer: 1, explain: "Nothing earlier exists, and the future is masked." },
+      { type: "mcq", q: "Attention weights along the last dimension…", choices: ["Sum to 1 (a distribution over keys)", "Are always equal to dₖ", "Are token ids", "Are learning rates"], answer: 0, explain: "Softmax produces a probability distribution over key positions." }
+    ]
+  },
+  {
+    id: "06", title: "Transformer Block", level: "Intermediate",
+    folder: "sessions/06_transformer_block",
+    goal: "Assemble pre-norm attention, an MLP, and residual connections into one decoder block.",
+    steps: [
+      { title: "Pre-norm block", html: "<p>Modern GPTs use pre-norm:</p><p><code>x = x + Attention(LayerNorm(x))</code><br><code>x = x + MLP(LayerNorm(x))</code></p><p>The original paper used post-norm (norm after the residual add). Pre-norm is more stable when you stack many blocks.</p>", code: "x = x + self.attn(self.ln1(x))\nx = x + self.mlp(self.ln2(x))" },
+      { title: "The MLP", html: "<p>Expand by 4×, GELU, project back, dropout. For a given width, the MLP holds more parameters than the attention projections.</p>", code: "nn.Linear(d, 4*d) → GELU → nn.Linear(4*d, d) → Dropout" },
+      { title: "Residuals", html: "<p>Each block adds a refinement onto x instead of replacing x. That path lets gradients reach early layers. The block input and output have the same shape: the residual stream width stays d_model.</p>", code: "" },
+      { title: "Stack", html: "<p>N blocks, then a final LayerNorm, then the LM head. Session 07 wraps this with embeddings.</p>", code: "" },
+      { title: "Run the lesson", html: "<p>Check shapes, compare attention vs MLP parameter counts, and confirm a deep stack still produces a non-zero input gradient.</p>", code: "python sessions/06_transformer_block/main.py" }
+    ],
+    quiz: [
+      { type: "mcq", q: "Pre-norm means LayerNorm is applied…", choices: ["After the residual add", "To the stream before attention or MLP", "Only on the loss", "Instead of residuals"], answer: 1, explain: "x + Sublayer(Norm(x)) is pre-norm." },
+      { type: "mcq", q: "The usual MLP expansion factor is…", choices: ["2×", "4×", "vocab size", "batch size"], answer: 1, explain: "d → 4d → d is the GPT default." },
+      { type: "mcq", q: "A residual connection requires the sublayer output to…", choices: ["Match the input shape so they can be added", "Be a scalar", "Be a different rank", "Be detached from the graph"], answer: 0, explain: "You cannot add tensors of different shapes." },
+      { type: "mcq", q: "Which sublayer typically has more parameters at a given d_model?", choices: ["The MLP", "The causal mask buffer", "Dropout", "The position index"], answer: 0, explain: "Two linears of size d×4d dominate the attention linears." },
+      { type: "mcq", q: "After a stack of blocks, a final LayerNorm feeds…", choices: ["The tokenizer", "The LM head (logits over the vocab)", "The DataLoader", "The learning-rate scheduler only"], answer: 1, explain: "Logits come from a linear map of the normalized residual stream." }
+    ]
+  },
+  {
+    id: "07", title: "GPT from Scratch", level: "Intermediate",
+    folder: "sessions/07_gpt_from_scratch",
+    goal: "Train a decoder-only MiniGPT and sample text with temperature and top-k.",
+    steps: [
+      { title: "Decoder-only LM", html: "<p>GPT models p(xₜ | x₍&lt;ₜ₎). During training, teacher forcing predicts every next token in parallel. At inference the model appends one sampled id at a time.</p>", code: "" },
+      { title: "Weight tying", html: "<p>The token embedding matrix and the LM head share one weight tensor. That cuts parameters and often helps small models.</p>", code: "self.transformer.wte.weight = self.lm_head.weight" },
+      { title: "Sampling", html: "<ul><li><b>temperature &lt; 1</b> — sharper, more repetitive / greedy</li><li><b>temperature &gt; 1</b> — flatter, more random</li><li><b>top-k</b> — keep only the k largest logits, set the rest to −inf, then softmax and multinomial sample</li></ul>", code: "logits = logits[:, -1, :] / temperature\n# optional top-k mask\nprobs = softmax(logits)\nnext_id = torch.multinomial(probs, 1)" },
+      { title: "Context limit", html: "<p>Generation crops the prompt to <code>block_size</code> before each forward. A longer context than the model was built for will assert.</p>", code: "" },
+      { title: "Run the lesson", html: "<p>A few hundred steps on the demo corpus should drop loss and print a short continuation of “Once upon a time”. The checkpoint lands in <code>checkpoints/session07_minigpt.pt</code>.</p>", code: "python sessions/07_gpt_from_scratch/main.py" }
+    ],
+    quiz: [
+      { type: "mcq", q: "Teacher forcing means…", choices: ["The model only sees its own samples at train time", "Training predicts the next token using the true previous tokens", "You skip the loss", "You train without positions"], answer: 1, explain: "The target sequence is the input shifted by one, taken from the data." },
+      { type: "mcq", q: "Weight tying shares…", choices: ["Token embedding weights with the LM head", "The optimizer with the DataLoader", "LayerNorm with the causal mask", "Dropout with the learning rate"], answer: 0, explain: "One matrix both embeds tokens and produces logits." },
+      { type: "mcq", q: "temperature = 0.2 makes sampling…", choices: ["More random than temperature 1.5", "Sharper / closer to greedy", "Impossible", "Turn the mask off"], answer: 1, explain: "Dividing logits by a small temperature increases the gap between high and low scores." },
+      { type: "mcq", q: "top-k sampling…", choices: ["Keeps only the k most likely tokens before sampling", "Always picks the least likely token", "Changes block_size", "Removes residuals"], answer: 0, explain: "Logits below the k-th largest are set to −inf." },
+      { type: "mcq", q: "If the sequence is longer than block_size, generate()…", choices: ["Crops to the last block_size tokens", "Increases vocab automatically", "Switches to MSE", "Disables softmax"], answer: 0, explain: "The position table only has block_size rows, so the forward pass must see at most that many tokens." }
+    ]
+  },
+  {
+    id: "08", title: "Tokenization", level: "Intermediate",
+    folder: "sessions/08_tokenization",
+    goal: "See why subword tokenizers exist and how byte-pair encoding builds a vocabulary.",
+    steps: [
+      { title: "Three granularities", html: "<ul><li><b>Characters</b> — tiny vocab, long sequences</li><li><b>Words</b> — short sequences, huge vocab, unknown words break</li><li><b>Subwords (BPE)</b> — the compromise used by modern LLMs</li></ul>", code: "" },
+      { title: "BPE in four lines", html: "<ol><li>Start from bytes or characters</li><li>Count adjacent pairs</li><li>Merge the most frequent pair into a new token id</li><li>Repeat for N merges</li></ol><p>Encoding applies those merges. Decoding concatenates the byte strings and UTF-8-decodes.</p>", code: "" },
+      { title: "Special tokens", html: "<p>End-of-text markers separate documents when you pack a corpus. Pad, BOS, and UNK show up depending on the tokenizer. MiniGPT’s character demos often skip them; production runs should not.</p>", code: "" },
+      { title: "tiktoken", html: "<p>OpenAI’s fast BPE library. <code>tiktoken.get_encoding(\"gpt2\")</code> encodes and decodes with the GPT-2 merges. Round-trip equality is the first test of any tokenizer.</p>", code: "enc = tiktoken.get_encoding(\"gpt2\")\nids = enc.encode(text)\nassert enc.decode(ids) == text" },
+      { title: "Run the lesson", html: "<p>The script trains a tiny pure-Python BPE, checks a round trip, and uses tiktoken if it is installed.</p>", code: "python sessions/08_tokenization/main.py" }
+    ],
+    quiz: [
+      { type: "mcq", q: "A downside of pure character tokenization is…", choices: ["Sequences get long", "The vocab is usually millions of tokens", "It cannot represent spaces", "It requires a GPU"], answer: 0, explain: "One token per character makes context length expensive." },
+      { type: "mcq", q: "BPE’s core training step is…", choices: ["Merging the most frequent adjacent pair", "Sorting the dataset by loss", "Multiplying Q by V", "Clipping gradients"], answer: 0, explain: "Each merge adds one vocabulary item." },
+      { type: "mcq", q: "A correct tokenizer round trip means…", choices: ["decode(encode(text)) equals the original text", "The loss is zero", "The vocab size is 1", "Positions are unused"], answer: 0, explain: "If decode does not restore the string, the tokenizer is wrong." },
+      { type: "mcq", q: "Subword tokenization mainly solves…", choices: ["The tradeoff between sequence length and unknown words", "Distributed all-reduce", "LayerNorm instability", "Temperature"], answer: 0, explain: "Frequent chunks become single tokens; rare strings fall back to smaller pieces." },
+      { type: "mcq", q: "tiktoken.get_encoding(\"gpt2\") gives you…", choices: ["A pretrained BPE encoder/decoder", "A full GPT weight file", "An optimizer", "A reward model"], answer: 0, explain: "It is the tokenizer, not the neural network." }
+    ]
+  },
+  {
+    id: "09", title: "Data Pipelines", level: "Intermediate",
+    folder: "sessions/09_data_pipelines",
+    goal: "Turn a token stream into (input, target) batches without leaking validation data.",
+    steps: [
+      { title: "Shifted targets", html: "<p>For a window <code>chunk</code> of length T+1, the input is <code>chunk[:-1]</code> and the target is <code>chunk[1:]</code>. Every position learns to predict the next id.</p>", code: "x, y = chunk[:-1], chunk[1:]\n# y[t] is the token that follows x[t]" },
+      { title: "Random crops vs packing", html: "<ul><li><b>Random crop</b> — pick a start index, slice block_size tokens. Easy, overlaps a lot.</li><li><b>Packing</b> — concatenate documents with an EOS token and cut non-overlapping blocks. Less wasted padding.</li></ul>", code: "" },
+      { title: "Do not leak", html: "<p>Split the token stream into train and val <em>before</em> sampling windows. A window that straddles the cut memorizes val tokens.</p>", code: "n = int(len(data) * 0.9)\ntrain, val = data[:n], data[n:]" },
+      { title: "DataLoader notes", html: "<p><code>shuffle=True</code> for packed blocks. <code>pin_memory=True</code> speeds CPU→CUDA copies. With <code>num_workers &gt; 0</code>, set worker seeds or your shuffle will not be reproducible.</p>", code: "" },
+      { title: "Run the lesson", html: "<p>Check that y is x shifted by one, then compare packed length vs a virtual random-crop length.</p>", code: "python sessions/09_data_pipelines/main.py" }
+    ],
+    quiz: [
+      { type: "mcq", q: "If x is tokens [a, b, c, d], the matching next-token target y is…", choices: ["[a, b, c, d]", "[b, c, d, e] where e is the following token", "[d, c, b, a]", "A single scalar"], answer: 1, explain: "Targets are the sequence shifted left by one position." },
+      { type: "mcq", q: "Packing documents with EOS helps because…", choices: ["It wastes more padding on short docs", "Short documents can be concatenated into full blocks", "It removes the need for a vocab", "It disables shuffling"], answer: 1, explain: "The model also learns that EOS ends a document." },
+      { type: "mcq", q: "Validation leakage happens when…", choices: ["Val tokens appear inside training windows", "You use AdamW", "Dropout is on", "block_size is 64"], answer: 0, explain: "Split first, then crop inside each split." },
+      { type: "mcq", q: "pin_memory=True is useful when…", choices: ["Copying batches to a CUDA GPU", "Training on a tokenizer only", "You want a smaller vocab", "You disable autograd"], answer: 0, explain: "Pinned host memory makes the async copy to GPU faster." },
+      { type: "mcq", q: "A packed dataset of non-overlapping blocks has length roughly…", choices: ["num_tokens / block_size", "vocab size", "n_layer", "1 always"], answer: 0, explain: "Each block consumes block_size tokens (plus the extra target token at the edge)." }
+    ]
+  },
+  {
+    id: "10", title: "Optimizers & Schedulers", level: "Advanced",
+    folder: "sessions/10_optimizers_schedulers",
+    goal: "Use AdamW with sensible parameter groups and a warmup-plus-cosine learning rate.",
+    steps: [
+      { title: "AdamW", html: "<p>AdamW decouples weight decay from the adaptive step. For transformers, a common setup is AdamW with betas (0.9, 0.95) and weight decay 0.1.</p>", code: "torch.optim.AdamW(params, lr=3e-4, betas=(0.9, 0.95), weight_decay=0.1)" },
+      { title: "What to decay", html: "<p>Decay 2D matrices (linear weights). Do not decay biases and LayerNorm parameters. Embeddings are often left out of decay as well in the classic nanoGPT grouping (1D tensors → no decay).</p>", code: "" },
+      { title: "Warmup then cosine", html: "<p>Linearly raise LR from near 0 to the peak over W steps, then cosine-anneal toward min_lr. Early warmup avoids a huge first update on random weights.</p>", code: "" },
+      { title: "Clip every step", html: "<p>After backward and before step, clip the global grad norm. Combine that with the schedule; they solve different problems (spikes vs overall step size).</p>", code: "" },
+      { title: "Run the lesson", html: "<p>Print the LR at several steps, list decay vs no-decay names, and run a short scheduled MiniGPT loop.</p>", code: "python sessions/10_optimizers_schedulers/main.py" }
+    ],
+    quiz: [
+      { type: "mcq", q: "AdamW differs from Adam by…", choices: ["Decoupling weight decay from the adaptive update", "Removing all gradients", "Using only SGD momentum", "Training without a learning rate"], answer: 0, explain: "Weight decay is applied directly on weights, not mixed into Adam’s moment estimates the old way." },
+      { type: "mcq", q: "Which parameters usually get weight decay?", choices: ["2D weight matrices", "LayerNorm scale and bias only", "Nothing", "Only the learning-rate scalar"], answer: 0, explain: "Biases and norm parameters are typically in the no-decay group." },
+      { type: "mcq", q: "Warmup means…", choices: ["LR starts low and rises to the peak", "LR starts at the maximum and stays there", "You skip the first epoch of data", "You freeze attention"], answer: 0, explain: "A linear ramp is the usual choice." },
+      { type: "mcq", q: "After warmup, cosine decay…", choices: ["Smoothly lowers LR toward min_lr", "Sets LR to zero immediately", "Increases batch size", "Changes vocab"], answer: 0, explain: "The schedule in lib/train_utils.get_lr does exactly this." },
+      { type: "mcq", q: "A typical LLM grad clip max_norm is…", choices: ["1.0", "1e9 always required", "Equal to vocab size", "Negative"], answer: 0, explain: "1.0 is the common default in this course and in many GPT recipes." }
+    ]
+  },
+  {
+    id: "11", title: "LoRA Fine-tuning", level: "Advanced",
+    folder: "sessions/11_lora_finetuning",
+    goal: "Adapt a frozen network by training a low-rank update instead of every weight.",
+    steps: [
+      { title: "The update", html: "<p>For a frozen matrix W₀, learn</p><p><b>W = W₀ + (α / r) B A</b></p><p>A is (r × in), B is (out × r), and r is much smaller than the full dimensions. Only A and B are trained.</p>", code: "" },
+      { title: "Zero init on B", html: "<p>Initialize B to zeros so the adapter starts as a no-op. The fine-tune begins from the pretrained function, then drifts only as B moves.</p>", code: "self.A = randn(r, in) / sqrt(r)\nself.B = zeros(out, r)   # so BA is 0 at step 0" },
+      { title: "Where to attach it", html: "<p>Common targets are attention projections and sometimes the MLP. Rank 4–64 and alpha around r or 2r are typical starting points. LoRA learning rates are often higher than full fine-tuning rates.</p>", code: "" },
+      { title: "Merge for inference", html: "<p>Add (α/r) B A into W₀ once, then run a plain Linear with no extra matmuls. The session checks that the merged layer matches the wrapped forward.</p>", code: "" },
+      { title: "Run the lesson", html: "<p>Watch trainable parameter count drop to a small percent of the full model, then see the LoRA loss move.</p>", code: "python sessions/11_lora_finetuning/main.py" }
+    ],
+    quiz: [
+      { type: "mcq", q: "LoRA trains…", choices: ["Every weight in the network", "Low-rank factors A and B added onto a frozen W₀", "Only the tokenizer merges", "Only dropout masks"], answer: 1, explain: "The base weight is frozen." },
+      { type: "mcq", q: "Why initialize B to zeros?", choices: ["So the adapter output is zero at the start", "So the rank becomes vocab size", "To disable the causal mask", "To increase sequence length"], answer: 0, explain: "The pretrained model’s behavior is unchanged until training moves B." },
+      { type: "mcq", q: "The rank r should be…", choices: ["Much smaller than the layer dimensions", "Always equal to vocab size", "Larger than the dataset", "Equal to batch size"], answer: 0, explain: "That is what makes the adapter cheap." },
+      { type: "mcq", q: "The forward pass computes…", choices: ["base(x) + scale * x @ Aᵀ @ Bᵀ", "only softmax(x)", "a character embedding with no base", "the data split"], answer: 0, explain: "Scale is α/r. Shapes follow the Linear’s in/out features." },
+      { type: "mcq", q: "Merging LoRA means…", choices: ["Writing W₀ + scale·BA into a single weight for inference", "Deleting the base model", "Doubling the context", "Turning on DDP"], answer: 0, explain: "After the merge you can drop A and B." }
+    ]
+  },
+  {
+    id: "12", title: "Distributed Training", level: "Advanced",
+    folder: "sessions/12_distributed_training",
+    goal: "Understand data-parallel training: each GPU holds the full model and gradients are averaged.",
+    steps: [
+      { title: "DDP picture", html: "<p>Each rank gets a different minibatch, runs forward and backward, then an all-reduce averages the gradients. Every rank applies the same averaged gradient, so the copies stay identical.</p>", code: "# rank grads: [1,2,3], [3,2,1], [2,2,2]\n# all-reduce mean → [2, 2, 2]" },
+      { title: "What is sharded", html: "<p>DDP shards the <em>data</em>, not the weights. FSDP shards parameters, gradients, and optimizer state when the model itself does not fit on one GPU. Pipeline parallel splits layers. Tensor parallel splits individual matrices.</p>", code: "" },
+      { title: "Sampler", html: "<p><code>DistributedSampler</code> gives each rank a distinct subset. Call <code>set_epoch(epoch)</code> so the shuffle changes every epoch; otherwise each epoch repeats the same shard order.</p>", code: "sampler = DistributedSampler(dataset, num_replicas=world, rank=rank)\nsampler.set_epoch(epoch)" },
+      { title: "Launch", html: "<p><code>torchrun</code> sets RANK, LOCAL_RANK, and WORLD_SIZE. Use NCCL on NVIDIA GPUs and Gloo for a CPU demo.</p>", code: "torchrun --standalone --nproc_per_node=2 \\\n  sessions/12_distributed_training/ddp_train.py" },
+      { title: "Run the concept demo", html: "<p><code>main.py</code> simulates all-reduce on one process. Use torchrun only when you want real multi-process training.</p>", code: "python sessions/12_distributed_training/main.py" }
+    ],
+    quiz: [
+      { type: "mcq", q: "In DDP, each GPU holds…", choices: ["A full copy of the model", "A single layer only", "Only the tokenizer", "No parameters"], answer: 0, explain: "Data is sharded; weights are replicated." },
+      { type: "mcq", q: "All-reduce on gradients…", choices: ["Averages grads so every replica steps the same way", "Deletes the loss", "Changes the vocab", "Runs the tokenizer"], answer: 0, explain: "If only rank 0 stepped, the copies would diverge." },
+      { type: "mcq", q: "FSDP is different because it…", choices: ["Shards parameters and optimizer state", "Trains without gradients", "Is only a learning-rate schedule", "Removes the need for data"], answer: 0, explain: "Use FSDP when a full replica does not fit in GPU memory." },
+      { type: "mcq", q: "DistributedSampler.set_epoch is for…", choices: ["Changing the shuffle each epoch", "Setting the learning rate", "Building the BPE vocab", "Enabling dropout"], answer: 0, explain: "The epoch is mixed into the sampler seed." },
+      { type: "mcq", q: "On NVIDIA GPUs the usual DDP backend is…", choices: ["nccl", "HTTP", "tiktoken", "GELU"], answer: 0, explain: "Gloo is the CPU-friendly fallback used in the lesson notes." }
+    ]
+  },
+  {
+    id: "13", title: "Evaluation", level: "Advanced",
+    folder: "sessions/13_evaluation_metrics",
+    goal: "Report perplexity correctly and know what a low loss does not prove.",
+    steps: [
+      { title: "Perplexity", html: "<p><b>PPL = exp(mean cross-entropy)</b> when the loss is in nats (PyTorch’s default).</p><ul><li>PPL 1 — perfect prediction</li><li>Lower is better</li><li>A drop in val CE is an improvement even if train loss wiggles</li></ul>", code: "import math\nppl = math.exp(val_cross_entropy)" },
+      { title: "Held-out data", html: "<p>Measure val loss with the model in eval mode and <code>torch.no_grad()</code>. Average several random windows so one unlucky batch does not dominate.</p>", code: "" },
+      { title: "What PPL misses", html: "<p>Perplexity does not measure instruction following, factual accuracy, or safety. Those need task benchmarks or human preference data (Session 14).</p>", code: "" },
+      { title: "Generation checks", html: "<p>A high trigram repetition ratio means the sample is looping. Very low next-token entropy means the distribution collapsed. Glance at a sample; do not trust loss alone.</p>", code: "" },
+      { title: "Run the lesson", html: "<p>Compare perplexity before and after a short train, then print a sample plus repetition stats.</p>", code: "python sessions/13_evaluation_metrics/main.py" }
+    ],
+    quiz: [
+      { type: "mcq", q: "If validation cross-entropy is 2.0 nats, perplexity is about…", choices: ["2.0", "exp(2) ≈ 7.39", "0", "the vocab size always"], answer: 1, explain: "PPL is the exponential of mean CE." },
+      { type: "mcq", q: "A lower validation perplexity means…", choices: ["The model assigns higher probability to held-out tokens", "The model is certainly factual", "Training used LoRA", "The mask was removed"], answer: 0, explain: "It is a likelihood metric, not a truthfulness metric." },
+      { type: "mcq", q: "Perplexity does not by itself measure…", choices: ["Helpfulness or factuality", "Next-token surprise", "Cross-entropy", "Held-out loss"], answer: 0, explain: "You need other evals for those qualities." },
+      { type: "mcq", q: "Eval should run under…", choices: ["model.eval() and no_grad", "model.train() with dropout on", "A second tokenizer merge", "Zero block size"], answer: 0, explain: "Dropout would make the metric noisy and the graph is wasted memory." },
+      { type: "mcq", q: "A repetition ratio near 1 on generated text suggests…", choices: ["Degenerate looping text", "A perfect translation", "That PPL is 1", "That DDP is enabled"], answer: 0, explain: "The same n-grams keep reappearing." }
+    ]
+  },
+  {
+    id: "14", title: "RLHF Basics", level: "Advanced",
+    folder: "sessions/14_rlhf_basics",
+    goal: "Connect preference data, a reward model, and a KL-constrained policy update.",
+    steps: [
+      { title: "Why preferences", html: "<p>Supervised fine-tuning copies demonstrations. Humans also prefer one answer over another when both are fluent. Those comparisons are the data for RLHF.</p>", code: "" },
+      { title: "Three classic stages", html: "<ol><li><b>SFT</b> — fine-tune on good demos</li><li><b>Reward model</b> — score responses using pairwise preferences</li><li><b>RL (PPO)</b> — optimize the policy for high reward, with a KL penalty back to the SFT model</li></ol>", code: "" },
+      { title: "Bradley–Terry loss", html: "<p>Given a winner and a loser,</p><p><b>L = −log σ(r(win) − r(lose))</b></p><p>The reward model learns to score the preferred completion higher.</p>", code: "loss = -F.logsigmoid(r_win - r_lose).mean()" },
+      { title: "DPO and the KL penalty", html: "<p>DPO skips an explicit reward model and pushes up the policy log-prob of the winner relative to the loser, compared with a frozen reference model.</p><p>A KL penalty keeps the policy from drifting into nonsense that happens to fool a reward model.</p>", code: "loss = -logsigmoid(beta * ((pi_w - pi_l) - (ref_w - ref_l)))" },
+      { title: "Run the lesson", html: "<p>Train a toy reward model until it ranks winners above losers, then inspect DPO gradients on fake log-probs.</p>", code: "python sessions/14_rlhf_basics/main.py" }
+    ],
+    quiz: [
+      { type: "order", q: "Click the classic RLHF stages in order.", items: ["Supervised fine-tuning (SFT)", "Train a reward model on preferences", "Optimize the policy with RL (PPO) + KL"], explain: "SFT first, then a reward model, then a constrained RL step. DPO is an alternative to stages 2–3." },
+      { type: "mcq", q: "Bradley–Terry loss increases when…", choices: ["r(winner) is higher than r(loser)", "The two rewards are equal and stay equal", "You delete the preference pairs", "Temperature is 0"], answer: 0, explain: "σ(r_w − r_l) should approach 1, which drives the negative-log loss down. The question asks what the model is trained to achieve: a higher reward on the winner." },
+      { type: "mcq", q: "The KL penalty exists to…", choices: ["Keep the policy close to the reference model", "Increase vocab size", "Remove the causal mask", "Replace cross-entropy in pretraining"], answer: 0, explain: "Unconstrained reward maximization can exploit the reward model." },
+      { type: "mcq", q: "DPO optimizes…", choices: ["The policy directly on preference pairs", "Only a tokenizer", "A CNN image classifier", "Gradient clipping alone"], answer: 0, explain: "It uses policy and reference log-probs of winner and loser." },
+      { type: "mcq", q: "Preference data can…", choices: ["Amplify biases present in the labels, so it needs auditing", "Never affect model behavior", "Replace the need for a causal mask", "Set the learning rate automatically to 0"], answer: 0, explain: "The reward model learns whatever the comparisons encode." }
+    ]
+  },
+  {
+    id: "15", title: "Full Pipeline", level: "Capstone",
+    folder: "sessions/15_full_pipeline",
+    goal: "Run data → train → eval → generate → checkpoint as one program.",
+    steps: [
+      { title: "The stages", html: "<ol><li>Load text and build a character dataset (or point at your own <code>.txt</code>)</li><li>Split train/val</li><li>Build MiniGPT from a config</li><li>AdamW + warmup/cosine + grad clip</li><li>Log loss, estimate val perplexity, save the best checkpoint</li><li>Sample a continuation</li></ol>", code: "" },
+      { title: "Two entry points", html: "<p>Session 15’s script and <code>scripts/train_llm.py</code> do the same job. Use the script at the repo root when you want a longer run.</p>", code: "python sessions/15_full_pipeline/main.py --max-iters 500\npython scripts/train_llm.py --max-iters 800 --device auto" },
+      { title: "Flags that matter", html: "<ul><li><code>--device auto|cpu|cuda|mps</code></li><li><code>--n-layer</code>, <code>--n-embd</code>, <code>--block-size</code></li><li><code>--corpus path.txt</code> for a real book</li><li><code>--generate-only --checkpoint ...</code> to sample without training</li></ul>", code: "" },
+      { title: "What is in the checkpoint", html: "<p>Model config, <code>state_dict</code>, optional optimizer state, and the char maps <code>stoi</code> / <code>itos</code> so you can decode later. Without the maps, ids are just integers.</p>", code: "" },
+      { title: "How to go further", html: "<p>Train longer on a real corpus. Sweep width and plot val PPL. Load a checkpoint and attach LoRA (Session 11). The pieces from Sessions 01–14 are the whole stack.</p>", code: "python sessions/15_full_pipeline/main.py --corpus data/book.txt --max-iters 2000" }
+    ],
+    quiz: [
+      { type: "order", q: "Click the capstone pipeline in order.", items: ["Prepare tokens and split train/val", "Train with scheduled AdamW", "Evaluate val cross-entropy / perplexity", "Save checkpoint", "Generate text"], explain: "Data, train, eval, save, sample. You can generate later from the checkpoint alone." },
+      { type: "mcq", q: "--device auto picks…", choices: ["CUDA if present, else MPS, else CPU", "Always CPU even if a GPU exists", "A random cloud machine", "The tokenizer backend"], answer: 0, explain: "pick_device() in lib/train_utils.py uses that order." },
+      { type: "mcq", q: "The checkpoint must store itos/stoi because…", choices: ["Generation needs to map ids back to characters", "AdamW requires a vocab string", "DDP cannot start without them", "They replace the weights"], answer: 0, explain: "The maps are the character tokenizer for this course." },
+      { type: "mcq", q: "To sample from a finished run without more training, use…", choices: ["--generate-only (or scripts/train_llm.py --generate)", "Only --n-layer", "A new random init and no checkpoint", "The BPE merge counter alone"], answer: 0, explain: "Load weights, encode the prompt, call generate()." },
+      { type: "mcq", q: "Raising n_embd and n_layer…", choices: ["Increases capacity and the number of parameters", "Shrinks the model", "Removes the need for a loss", "Sets temperature to 0"], answer: 0, explain: "You also need more data and steps or the extra capacity will not help." }
+    ]
+  }
+];
+
+function load() {
+  try { return JSON.parse(localStorage.getItem(KEY)) || {}; }
+  catch { return {}; }
+}
+function save(state) { localStorage.setItem(KEY, JSON.stringify(state)); }
+
+let state = load();
+let view = state.view || { screen: "home", id: "00", step: 0 };
+
+function sessionState(id) {
+  if (!state[id]) state[id] = { seen: [], best: null, last: null, passed: false };
+  return state[id];
+}
+
+function passedCount() {
+  return SESSIONS.filter(s => sessionState(s.id).passed).length;
+}
+
+function renderNav() {
+  const nav = document.getElementById("nav");
+  const pct = Math.round(100 * passedCount() / SESSIONS.length);
+  document.getElementById("pct").textContent = pct + "%";
+  document.getElementById("bar").style.width = pct + "%";
+  document.getElementById("passedCount").textContent = passedCount() + " / " + SESSIONS.length + " tests passed";
+  nav.innerHTML = `<button class="sess ${view.screen === "home" ? "active" : ""}" id="go-home">
+      <span class="num">★</span><span class="t">Home</span><span></span></button>` +
+    SESSIONS.map(s => {
+      const st = sessionState(s.id);
+      const mark = st.passed ? `<span class="badge pass">PASS</span>` : `<span class="badge">${st.best == null ? "—" : st.best + "%"}</span>`;
+      const active = view.screen !== "home" && view.id === s.id ? "active" : "";
+      return `<button class="sess ${active}" data-id="${s.id}">
+        <span class="num">${s.id}</span>
+        <span class="t">${s.title}<span class="lv">${s.level}</span></span>
+        ${mark}
+      </button>`;
+    }).join("");
+  document.getElementById("go-home").onclick = () => { view = { screen: "home" }; persistView(); render(); };
+  nav.querySelectorAll("button[data-id]").forEach(btn => {
+    btn.onclick = () => {
+      view = { screen: "learn", id: btn.dataset.id, step: 0 };
+      persistView();
+      render();
+    };
+  });
+}
+
+function persistView() { state.view = view; save(state); }
+
+function render() {
+  renderNav();
+  const main = document.getElementById("main");
+  if (view.screen === "home") { main.innerHTML = homeHTML(); bindHome(); return; }
+  if (view.screen === "quiz") { main.innerHTML = quizHTML(); bindQuiz(); return; }
+  main.innerHTML = learnHTML();
+  bindLearn();
+}
+
+function homeHTML() {
+  const tiles = SESSIONS.map(s => {
+    const st = sessionState(s.id);
+    const status = st.passed ? "Test passed" : (st.seen.length ? "In progress" : "Not started");
+    return `<button class="tile" data-id="${s.id}"><span class="kicker">${s.level}</span><strong>${s.id} · ${s.title}</strong><span>${status}${st.best != null ? " · best " + st.best + "%" : ""}</span></button>`;
+  }).join("");
+  return `<p class="kicker">Interactive course</p>
+    <h2>Learn LLM training, then prove it.</h2>
+    <p class="goal">Sixteen short lessons. Walk the steps, then take the session test. You need ${Math.round(PASS * 100)}% to pass. Scores stay in this browser.</p>
+    <div class="home-grid">${tiles}</div>
+    <p class="footer note" style="margin-top:18px;color:var(--muted)">Python lessons live next to this page. Start from the repo root: <code>python sessions/00_training_basics/main.py</code></p>`;
+}
+function bindHome() {
+  document.querySelectorAll(".tile").forEach(t => {
+    t.onclick = () => { view = { screen: "learn", id: t.dataset.id, step: 0 }; persistView(); render(); };
+  });
+}
+
+function current() { return SESSIONS.find(s => s.id === view.id); }
+
+function learnHTML() {
+  const s = current();
+  const st = sessionState(s.id);
+  const step = s.steps[view.step];
+  const dots = s.steps.map((_, i) => {
+    const cls = (i === view.step ? "on" : (st.seen.includes(i) ? "seen" : ""));
+    return `<button class="${cls}" data-step="${i}">${i + 1}</button>`;
+  }).join("");
+  const code = step.code ? `<pre>${escapeHtml(step.code)}</pre>` : "";
+  const last = view.step === s.steps.length - 1;
+  return `<p class="kicker">Session ${s.id} · ${s.level}</p>
+    <h2>${s.title}</h2>
+    <p class="goal">${s.goal}</p>
+    <div class="steps-nav">${dots}<button data-quiz="1" title="Test" style="width:auto;padding:0 10px">Test</button></div>
+    <article class="card">
+      <p class="kicker">Step ${view.step + 1} of ${s.steps.length}</p>
+      <h3>${step.title}</h3>
+      ${step.html}
+      ${code}
+      <div class="run-hint">Runnable code: <code>${s.folder}/main.py</code></div>
+      <div class="actions">
+        <button class="ghost" id="prev" ${view.step === 0 ? "disabled" : ""}>Back</button>
+        ${last
+          ? `<button class="primary" id="to-quiz">Take the test</button>`
+          : `<button class="primary" id="next">Next step</button>`}
+      </div>
+    </article>`;
+}
+
+function markSeen() {
+  const st = sessionState(view.id);
+  if (!st.seen.includes(view.step)) st.seen.push(view.step);
+  save(state);
+}
+
+function bindLearn() {
+  markSeen();
+  const s = current();
+  document.querySelectorAll(".steps-nav button[data-step]").forEach(b => {
+    b.onclick = () => { view.step = Number(b.dataset.step); persistView(); render(); };
+  });
+  const quizBtn = document.querySelector(".steps-nav button[data-quiz]");
+  quizBtn.onclick = () => openQuiz();
+  const prev = document.getElementById("prev");
+  const next = document.getElementById("next");
+  const toQuiz = document.getElementById("to-quiz");
+  if (prev) prev.onclick = () => { view.step = Math.max(0, view.step - 1); persistView(); render(); };
+  if (next) next.onclick = () => { view.step = Math.min(s.steps.length - 1, view.step + 1); persistView(); render(); };
+  if (toQuiz) toQuiz.onclick = () => openQuiz();
+}
+
+function openQuiz() {
+  const s = current();
+  const st = sessionState(s.id);
+  if (st.seen.length < s.steps.length) {
+    const missing = s.steps.length - st.seen.length;
+    if (!confirm(`You still have ${missing} unread step(s). Take the test anyway?`)) return;
+  }
+  view.screen = "quiz";
+  view.answers = freshAnswers(s);
+  persistView();
+  render();
+}
+
+function freshAnswers(s) {
+  return s.quiz.map(q => {
+    if (q.type === "order") {
+      const order = q.items.map((_, i) => i);
+      for (let i = order.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [order[i], order[j]] = [order[j], order[i]];
+      }
+      if (order.every((v, i) => v === i)) order.push(order.shift());
+      return { order, picked: null, graded: false };
+    }
+    return { picked: null, graded: false };
+  });
+}
+
+function quizHTML() {
+  const s = current();
+  const ans = view.answers;
+  const blocks = s.quiz.map((q, qi) => {
+    if (q.type === "order") {
+      const items = ans[qi].order.map((itemIndex, pos) => {
+        return `<button class="order-item" data-qi="${qi}" data-pos="${pos}"><span><span class="idx">${pos + 1}</span>${escapeHtml(q.items[itemIndex])}</span><span style="color:var(--muted)">click to move up</span></button>`;
+      }).join("");
+      const explain = ans[qi].graded ? `<p class="explain">${q.explain}</p>` : "";
+      return `<div class="q"><h4>${qi + 1}. ${q.q}</h4><div class="order-list">${items}</div>${explain}</div>`;
+    }
+    const choices = q.choices.map((c, ci) => {
+      let cls = "choice";
+      if (ans[qi].graded) {
+        if (ci === q.answer) cls += " right";
+        else if (ci === ans[qi].picked) cls += " wrong";
+      } else if (ans[qi].picked === ci) cls += " picked";
+      return `<button class="${cls}" data-qi="${qi}" data-ci="${ci}">${escapeHtml(c)}</button>`;
+    }).join("");
+    const explain = ans[qi].graded ? `<p class="explain">${q.explain}</p>` : "";
+    return `<div class="q"><h4>${qi + 1}. ${q.q}</h4>${choices}${explain}</div>`;
+  }).join("");
+
+  const graded = ans.every(a => a.graded);
+  let header = "";
+  if (graded) {
+    const score = scoreQuiz(s, ans);
+    const ok = score.ratio >= PASS;
+    header = `<div class="scorebox"><div><strong>${score.correct} / ${score.total}</strong> · ${score.pct}% ${ok ? "· passed" : "· not yet"}</div>
+      <div>${ok ? "Next session is ready." : "Review the misses and retry."}</div></div>`;
+  }
+  return `<p class="kicker">Session ${s.id} test</p><h2>${s.title}</h2>
+    <p class="goal">Pass mark ${Math.round(PASS * 100)}%. For ordering questions, click an item to move it up.</p>
+    ${header}
+    <article class="card">${blocks}
+      <div class="actions">
+        <button class="ghost" id="back-learn">Back to lesson</button>
+        ${graded
+          ? `<button class="primary" id="retry">Retry test</button>${scoreQuiz(s, ans).ratio >= PASS && nextSession(s) ? `<button class="primary" id="go-next">Next session</button>` : ""}`
+          : `<button class="primary" id="grade">Submit answers</button>`}
+      </div>
+    </article>`;
+}
+
+function scoreQuiz(s, ans) {
+  let correct = 0;
+  s.quiz.forEach((q, i) => {
+    if (q.type === "order") {
+      if (ans[i].order.every((v, idx) => v === idx)) correct++;
+    } else if (ans[i].picked === q.answer) correct++;
+  });
+  const total = s.quiz.length;
+  const ratio = correct / total;
+  return { correct, total, ratio, pct: Math.round(100 * ratio) };
+}
+
+function nextSession(s) {
+  const i = SESSIONS.findIndex(x => x.id === s.id);
+  return SESSIONS[i + 1] || null;
+}
+
+function bindQuiz() {
+  const s = current();
+  document.querySelectorAll("button.choice").forEach(b => {
+    b.onclick = () => {
+      const qi = Number(b.dataset.qi);
+      if (view.answers[qi].graded) return;
+      view.answers[qi].picked = Number(b.dataset.ci);
+      persistView();
+      render();
+    };
+  });
+  document.querySelectorAll("button.order-item").forEach(b => {
+    b.onclick = () => {
+      const qi = Number(b.dataset.qi);
+      const pos = Number(b.dataset.pos);
+      if (view.answers[qi].graded || pos === 0) return;
+      const arr = view.answers[qi].order;
+      [arr[pos - 1], arr[pos]] = [arr[pos], arr[pos - 1]];
+      persistView();
+      render();
+    };
+  });
+  const back = document.getElementById("back-learn");
+  if (back) back.onclick = () => { view.screen = "learn"; persistView(); render(); };
+  const grade = document.getElementById("grade");
+  if (grade) grade.onclick = () => {
+    const unanswered = view.answers.some((a, i) => s.quiz[i].type !== "order" && a.picked == null);
+    if (unanswered) { alert("Answer every multiple-choice question first."); return; }
+    view.answers.forEach(a => a.graded = true);
+    const sc = scoreQuiz(s, view.answers);
+    const st = sessionState(s.id);
+    st.last = sc.pct;
+    st.best = st.best == null ? sc.pct : Math.max(st.best, sc.pct);
+    if (sc.ratio >= PASS) st.passed = true;
+    save(state);
+    render();
+  };
+  const retry = document.getElementById("retry");
+  if (retry) retry.onclick = () => { view.answers = freshAnswers(s); persistView(); render(); };
+  const goNext = document.getElementById("go-next");
+  if (goNext) goNext.onclick = () => {
+    const n = nextSession(s);
+    view = { screen: "learn", id: n.id, step: 0 };
+    persistView();
+    render();
+  };
+}
+
+function escapeHtml(str) {
+  return str.replace(/[&<>]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[ch]));
+}
+
+render();
+</script>
+</body>
+</html>
